@@ -26,6 +26,7 @@ export interface PlaylistResponse {
   name: string;
   coverUrl?: string | null;
   totalTracks: number;
+  skippedUnplayable?: number;
   tracks: Track[];
   source: 'spotify-api' | 'spotify-embed' | 'manual';
 }

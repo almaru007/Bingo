@@ -88,6 +88,7 @@ async function fetchViaSpotifyApi(playlistId, clientId, clientSecret) {
         durationMs: t.duration_ms || 0,
         previewUrl: t.preview_url || null,
         uri: t.uri || null,
+        isPlayable: t.is_playable !== false,
         releaseYear,
         albumArt: t.album?.images?.[1]?.url || t.album?.images?.[0]?.url || null,
       });
@@ -141,6 +142,7 @@ async function fetchViaEmbed(playlistId) {
       durationMs: t.duration || 0,
       previewUrl: t.audioPreview?.url || null,
       uri: t.uri || null,
+      isPlayable: t.isPlayable !== false,
     }));
 
   return {
@@ -150,6 +152,35 @@ async function fetchViaEmbed(playlistId) {
     totalTracks: tracks.length,
     tracks,
     source: 'spotify-embed',
+  };
+}
+
+/**
+ * Safety check: keep only tracks that are marked playable, have a previewUrl,
+ * and pass a fast HEAD check on the audio preview URL.
+ */
+async function filterPlayableTracks(tracks) {
+  const candidates = tracks.filter((t) => t.isPlayable !== false && Boolean(t.previewUrl));
+  const checks = await Promise.all(
+    candidates.map(async (track) => {
+      try {
+        const res = await fetch(track.previewUrl, {
+          method: 'HEAD',
+          signal: AbortSignal.timeout(3000),
+        });
+        const len = Number(res.headers.get('content-length') || 0);
+        const type = res.headers.get('content-type') || '';
+        const ok = res.ok && (type.startsWith('audio/') || len > 1000);
+        return ok ? track : null;
+      } catch {
+        return null;
+      }
+    })
+  );
+  const playable = checks.filter(Boolean);
+  return {
+    playable,
+    skippedUnplayable: tracks.length - playable.length,
   };
 }
 
@@ -193,7 +224,18 @@ app.get('/api/playlist', async (req, res) => {
       return res.status(404).json({ error: 'No tracks found in this playlist.' });
     }
 
-    res.json(data);
+    const { playable, skippedUnplayable } = await filterPlayableTracks(data.tracks);
+    if (!playable.length) {
+      return res.status(404).json({
+        error: 'No playable tracks with audio previews were found in this playlist.',
+      });
+    }
+
+    res.json({
+      ...data,
+      tracks: playable,
+      skippedUnplayable,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message || 'Failed to fetch playlist.' });
   }

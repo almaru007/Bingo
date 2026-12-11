@@ -19,6 +19,7 @@ interface PlaylistSetupProps {
   setPlaylistUrl: (url: string) => void;
   playlistName: string;
   allTracksCount: number;
+  skippedUnplayable?: number;
   selectionMode: 'first' | 'random';
   setSelectionMode: (mode: 'first' | 'random') => void;
   columns: CategoryColumn[];
@@ -42,6 +43,7 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
   setPlaylistUrl,
   playlistName,
   allTracksCount,
+  skippedUnplayable = 0,
   selectionMode,
   setSelectionMode,
   columns,
@@ -225,7 +227,12 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
                 <span className="font-mono-num font-bold" style={{ color: 'var(--accent)' }}>
                   {totalAssigned}
                 </span>{' '}
-                of {allTracksCount} tracks arranged in 5 categories (numbered 1–{totalAssigned})
+                of {allTracksCount} playable tracks arranged in 5 categories (numbered 1–{totalAssigned})
+                {skippedUnplayable > 0 && (
+                  <span style={{ color: 'var(--text-muted)' }}>
+                    {' '}• {skippedUnplayable} unplayable skipped
+                  </span>
+                )}
               </p>
             </div>
           </div>

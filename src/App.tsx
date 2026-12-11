@@ -34,6 +34,7 @@ interface StoredHostState {
   playlistUrl: string;
   playlistName: string;
   allTracks: Track[];
+  skippedUnplayable: number;
   selectionMode: 'first' | 'random';
   columns: CategoryColumn[];
   calledNumbers: number[];
@@ -56,6 +57,9 @@ export function App() {
   const [playlistUrl, setPlaylistUrl] = useState(savedHost.playlistUrl ?? '');
   const [playlistName, setPlaylistName] = useState(savedHost.playlistName ?? 'My Music Bingo');
   const [allTracks, setAllTracks] = useState<Track[]>(savedHost.allTracks ?? []);
+  const [skippedUnplayable, setSkippedUnplayable] = useState<number>(
+    savedHost.skippedUnplayable ?? 0
+  );
   const [selectionMode, setSelectionMode] = useState<'first' | 'random'>(
     savedHost.selectionMode ?? 'first'
   );
@@ -78,6 +82,7 @@ export function App() {
         playlistUrl,
         playlistName,
         allTracks,
+        skippedUnplayable,
         selectionMode,
         columns,
         calledNumbers,
@@ -86,7 +91,16 @@ export function App() {
     } catch {
       // Ignore storage quota errors
     }
-  }, [playerSession, playlistUrl, playlistName, allTracks, selectionMode, columns, calledNumbers]);
+  }, [
+    playerSession,
+    playlistUrl,
+    playlistName,
+    allTracks,
+    skippedUnplayable,
+    selectionMode,
+    columns,
+    calledNumbers,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -125,6 +139,7 @@ export function App() {
 
       setPlaylistName(data.name || 'Spotify Playlist');
       setAllTracks(data.tracks);
+      setSkippedUnplayable(data.skippedUnplayable ?? 0);
       applyTracks(data.tracks, selectionMode);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load playlist.');
@@ -142,6 +157,7 @@ export function App() {
     setError(null);
     setPlaylistName('Custom Song List');
     setAllTracks(parsed);
+    setSkippedUnplayable(0);
     applyTracks(parsed, 'first');
   };
 
@@ -411,6 +427,7 @@ export function App() {
             setPlaylistUrl={setPlaylistUrl}
             playlistName={playlistName}
             allTracksCount={allTracks.length}
+            skippedUnplayable={skippedUnplayable}
             selectionMode={selectionMode}
             setSelectionMode={handleSelectionModeChange}
             columns={columns}
