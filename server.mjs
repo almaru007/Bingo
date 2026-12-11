@@ -72,10 +72,12 @@ async function fetchViaSpotifyApi(playlistId, clientId, clientSecret) {
     const pageRes = await fetch(nextUrl, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    if (!pageRes.ok) break;
+    if (!pageRes.ok) {
+      throw new Error(`Spotify tracks lookup failed (${pageRes.status})`);
+    }
     const page = await pageRes.json();
     for (const item of page.items || []) {
-      const t = item?.track;
+      const t = item?.track || item?.item;
       if (!t || !t.name) continue;
       const releaseDate = t.album?.release_date || '';
       const releaseYear = /^\d{4}/.test(releaseDate) ? Number(releaseDate.slice(0, 4)) : undefined;
@@ -176,6 +178,9 @@ app.get('/api/playlist', async (req, res) => {
     if (clientId && clientSecret) {
       try {
         data = await fetchViaSpotifyApi(playlistId, clientId, clientSecret);
+        if (!data.tracks.length) {
+          throw new Error('Spotify API returned 0 tracks');
+        }
       } catch (apiErr) {
         console.warn('Spotify API failed, falling back to embed:', apiErr.message);
         data = await fetchViaEmbed(playlistId);
