@@ -6,17 +6,20 @@ export interface PlayerSessionConfig {
   categories: string[];
   counts: number[];
   includeFree: boolean;
+  showSongTitles: boolean;
+  songs: string[];
   sessionKey: string;
 }
 
 /**
  * Build a shareable player URL encoding the session title, 5 category names,
- * song counts per column, and free-space setting.
+ * song counts per column, free-space setting, and optional song titles.
  */
 export function buildPlayerShareUrl(
   playlistName: string,
   columns: CategoryColumn[],
-  includeFree: boolean
+  includeFree: boolean,
+  showSongTitles: boolean
 ): string {
   const url = new URL(window.location.href);
   url.search = '';
@@ -25,6 +28,13 @@ export function buildPlayerShareUrl(
   url.searchParams.set('cats', JSON.stringify(columns.map((c) => c.name)));
   url.searchParams.set('counts', JSON.stringify(columns.map((c) => c.tracks.length)));
   url.searchParams.set('free', includeFree ? '1' : '0');
+  url.searchParams.set('titles', showSongTitles ? '1' : '0');
+
+  if (showSongTitles) {
+    const songTitles = columns.flatMap((c) => c.tracks.map((t) => t.title));
+    url.searchParams.set('songs', JSON.stringify(songTitles));
+  }
+
   return url.toString();
 }
 
@@ -37,9 +47,11 @@ export function parsePlayerSessionFromUrl(): PlayerSessionConfig | null {
 
   const title = params.get('title') || 'Music Bingo';
   const includeFree = params.get('free') !== '0';
+  const showSongTitles = params.get('titles') === '1';
 
   let categories = ['Category 1', 'Category 2', 'Category 3', 'Category 4', 'Category 5'];
   let counts = [12, 12, 12, 12, 12];
+  let songs: string[] = [];
 
   try {
     const rawCats = JSON.parse(params.get('cats') || '[]');
@@ -59,20 +71,33 @@ export function parsePlayerSessionFromUrl(): PlayerSessionConfig | null {
     // Use defaults
   }
 
-  const sessionKey = `music-bingo-player:${title}:${categories.join('|')}:${counts.join(',')}:${includeFree}`;
+  if (showSongTitles) {
+    try {
+      const rawSongs = JSON.parse(params.get('songs') || '[]');
+      if (Array.isArray(rawSongs)) {
+        songs = rawSongs.map((s) => String(s || ''));
+      }
+    } catch {
+      songs = [];
+    }
+  }
+
+  const sessionKey = `music-bingo-player:${title}:${categories.join('|')}:${counts.join(',')}:${includeFree}:${showSongTitles}`;
 
   return {
     title,
     categories,
     counts,
     includeFree,
+    showSongTitles,
+    songs,
     sessionKey,
   };
 }
 
 /**
- * Synthesize virtual CategoryColumns from counts so generateBingoCard can pick
- * valid 1..60 numbers for each column in Player-Only mode.
+ * Synthesize virtual CategoryColumns from counts (and optional song titles)
+ * so generateBingoCard can pick valid 1..60 numbers for each column in Player-Only mode.
  */
 export function generatePlayerCardFromSession(
   session: PlayerSessionConfig,
@@ -85,7 +110,7 @@ export function generatePlayerCardFromSession(
       const n = num++;
       return {
         id: `virtual-${n}`,
-        title: `Track #${n}`,
+        title: session.songs[n - 1] || `Track #${n}`,
         artist: name,
       };
     });

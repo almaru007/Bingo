@@ -69,7 +69,7 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName })
   };
 
   const handleCopyShareLink = async () => {
-    const shareUrl = buildPlayerShareUrl(playlistName, columns, includeFree);
+    const shareUrl = buildPlayerShareUrl(playlistName, columns, includeFree, showSongTitles);
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopiedLink(true);
@@ -322,7 +322,7 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName })
                           {showSongTitles && cell.track && (
                             <span
                               className={`relative z-10 mt-0.5 line-clamp-2 text-center text-[9px] leading-tight ${
-                                isMarked ? 'text-white/90' : ''
+                                isMarked ? 'opacity-85' : ''
                               }`}
                               style={!isMarked ? { color: 'var(--text-secondary)' } : undefined}
                             >

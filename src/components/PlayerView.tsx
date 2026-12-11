@@ -180,6 +180,16 @@ export const PlayerView: React.FC<PlayerViewProps> = ({ session }) => {
                       <span className="font-mono-num relative z-10 text-lg font-extrabold sm:text-2xl">
                         {cell.number ?? '—'}
                       </span>
+                      {session.showSongTitles && cell.track && (
+                        <span
+                          className={`relative z-10 mt-0.5 line-clamp-2 text-center text-[9px] leading-tight ${
+                            isMarked ? 'opacity-85' : ''
+                          }`}
+                          style={!isMarked ? { color: 'var(--text-secondary)' } : undefined}
+                        >
+                          {cell.track.title}
+                        </span>
+                      )}
                     </>
                   )}
                 </button>
