@@ -49,7 +49,7 @@ export function parsePlayerSessionFromUrl(): PlayerSessionConfig | null {
 
   const title = params.get('title') || 'Music Bingo';
   const includeFree = params.get('free') !== '0';
-  const showSongTitles = params.get('titles') === '1';
+  const showSongTitles = params.get('titles') !== '0';
 
   let categories = ['Category 1', 'Category 2', 'Category 3', 'Category 4', 'Category 5'];
   const rawCats = params.get('cats') || '';

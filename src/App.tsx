@@ -26,16 +26,39 @@ const THEMES: { id: Theme; label: string; dot: string }[] = [
   { id: 'pro', label: 'Titanium', dot: '#d4d4d8' },
 ];
 
+const HOST_STORAGE_KEY = 'music-bingo-host-v1';
+
+interface StoredHostState {
+  playlistUrl: string;
+  playlistName: string;
+  allTracks: Track[];
+  selectionMode: 'first' | 'random';
+  columns: CategoryColumn[];
+  calledNumbers: number[];
+}
+
+function loadHostState(): Partial<StoredHostState> {
+  try {
+    const raw = localStorage.getItem(HOST_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as StoredHostState) : {};
+  } catch {
+    return {};
+  }
+}
+
 export function App() {
   const playerSession = useMemo(() => parsePlayerSessionFromUrl(), []);
+  const savedHost = useMemo(() => loadHostState(), []);
   const [theme, setTheme] = useState<Theme>('vinyl');
   const [activeTab, setActiveTab] = useState<Tab>('setup');
-  const [playlistUrl, setPlaylistUrl] = useState('');
-  const [playlistName, setPlaylistName] = useState('My Music Bingo');
-  const [allTracks, setAllTracks] = useState<Track[]>([]);
-  const [selectionMode, setSelectionMode] = useState<'first' | 'random'>('first');
-  const [columns, setColumns] = useState<CategoryColumn[]>([]);
-  const [calledNumbers, setCalledNumbers] = useState<number[]>([]);
+  const [playlistUrl, setPlaylistUrl] = useState(savedHost.playlistUrl ?? '');
+  const [playlistName, setPlaylistName] = useState(savedHost.playlistName ?? 'My Music Bingo');
+  const [allTracks, setAllTracks] = useState<Track[]>(savedHost.allTracks ?? []);
+  const [selectionMode, setSelectionMode] = useState<'first' | 'random'>(
+    savedHost.selectionMode ?? 'first'
+  );
+  const [columns, setColumns] = useState<CategoryColumn[]>(savedHost.columns ?? []);
+  const [calledNumbers, setCalledNumbers] = useState<number[]>(savedHost.calledNumbers ?? []);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,6 +68,23 @@ export function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    if (playerSession) return;
+    try {
+      const payload: StoredHostState = {
+        playlistUrl,
+        playlistName,
+        allTracks,
+        selectionMode,
+        columns,
+        calledNumbers,
+      };
+      localStorage.setItem(HOST_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [playerSession, playlistUrl, playlistName, allTracks, selectionMode, columns, calledNumbers]);
 
   useEffect(() => {
     return () => {

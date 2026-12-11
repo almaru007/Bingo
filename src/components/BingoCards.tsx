@@ -12,7 +12,7 @@ interface BingoCardsProps {
 export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName }) => {
   const [mode, setMode] = useState<'interactive' | 'print'>('interactive');
   const [includeFree, setIncludeFree] = useState(true);
-  const [showSongTitles, setShowSongTitles] = useState(false);
+  const [showSongTitles, setShowSongTitles] = useState(true);
   const [deckCount, setDeckCount] = useState(8);
   const [copiedLink, setCopiedLink] = useState(false);
 
