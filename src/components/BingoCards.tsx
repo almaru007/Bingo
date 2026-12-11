@@ -7,9 +7,10 @@ import { buildPlayerShareUrl } from '../utils/shareLink';
 interface BingoCardsProps {
   columns: CategoryColumn[];
   playlistName: string;
+  theme: 'vinyl' | '90s' | 'pro';
 }
 
-export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName }) => {
+export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, theme }) => {
   const [mode, setMode] = useState<'interactive' | 'print'>('interactive');
   const [includeFree, setIncludeFree] = useState(true);
   const [showNumbers, setShowNumbers] = useState(true);
@@ -75,7 +76,8 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName })
       columns,
       includeFree,
       showNumbers,
-      showSongTitles
+      showSongTitles,
+      theme
     );
     try {
       await navigator.clipboard.writeText(shareUrl);

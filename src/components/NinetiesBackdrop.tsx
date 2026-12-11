@@ -24,8 +24,6 @@ export const NinetiesBackdrop: React.FC = () => {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
     let width = (canvas.width = window.innerWidth);
     let height = (canvas.height = window.innerHeight);
 
@@ -67,7 +65,7 @@ export const NinetiesBackdrop: React.FC = () => {
     };
 
     const draw = () => {
-      t += prefersReducedMotion ? 0 : 0.015;
+      t += 0.015;
 
       // Clean white canvas
       ctx.fillStyle = '#ffffff';
@@ -162,11 +160,9 @@ export const NinetiesBackdrop: React.FC = () => {
 
       // 2. Clean, gently floating 90s shapes (no noisy dots)
       for (const s of shapes) {
-        if (!prefersReducedMotion) {
-          s.x = (s.x + s.vx + 1) % 1;
-          s.y = (s.y + s.vy + 1) % 1;
-          s.angle += s.rotSpeed;
-        }
+        s.x = (s.x + s.vx + 1) % 1;
+        s.y = (s.y + s.vy + 1) % 1;
+        s.angle += s.rotSpeed;
         const px = s.x * width;
         const py = s.y * height + Math.sin(t + s.phase) * 8;
 
@@ -202,9 +198,7 @@ export const NinetiesBackdrop: React.FC = () => {
         ctx.restore();
       }
 
-      if (!prefersReducedMotion) {
-        rafId = requestAnimationFrame(draw);
-      }
+      rafId = requestAnimationFrame(draw);
     };
 
     draw();

@@ -30,8 +30,6 @@ export const Ps2Backdrop: React.FC = () => {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
     let width = (canvas.width = window.innerWidth);
     let height = (canvas.height = window.innerHeight);
 
@@ -77,7 +75,7 @@ export const Ps2Backdrop: React.FC = () => {
     let t = 0;
 
     const draw = () => {
-      t += prefersReducedMotion ? 0 : 0.016;
+      t += 0.016;
 
       // 1. Deep void black + wide PS2 cobalt-blue nebula glow
       ctx.fillStyle = '#000000';
@@ -169,9 +167,7 @@ export const Ps2Backdrop: React.FC = () => {
 
       // 3. Flowing PS2 light orbs & trails across the full viewport
       for (const orb of orbs) {
-        if (!prefersReducedMotion) {
-          orb.angle += orb.speed;
-        }
+        orb.angle += orb.speed;
         const ox =
           cx +
           Math.cos(orb.angle + orb.phase) * width * orb.rx +
@@ -208,9 +204,7 @@ export const Ps2Backdrop: React.FC = () => {
         ctx.globalAlpha = 1;
       }
 
-      if (!prefersReducedMotion) {
-        rafId = requestAnimationFrame(draw);
-      }
+      rafId = requestAnimationFrame(draw);
     };
 
     draw();

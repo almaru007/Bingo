@@ -49,7 +49,7 @@ function loadHostState(): Partial<StoredHostState> {
 export function App() {
   const playerSession = useMemo(() => parsePlayerSessionFromUrl(), []);
   const savedHost = useMemo(() => loadHostState(), []);
-  const [theme, setTheme] = useState<Theme>('vinyl');
+  const [theme, setTheme] = useState<Theme>(playerSession?.theme ?? 'vinyl');
   const [activeTab, setActiveTab] = useState<Tab>('setup');
   const [playlistUrl, setPlaylistUrl] = useState(savedHost.playlistUrl ?? '');
   const [playlistName, setPlaylistName] = useState(savedHost.playlistName ?? 'My Music Bingo');
@@ -438,7 +438,7 @@ export function App() {
         )}
 
         {activeTab === 'cards' && (
-          <BingoCards columns={columns} playlistName={playlistName} />
+          <BingoCards columns={columns} playlistName={playlistName} theme={theme} />
         )}
           </>
         )}
