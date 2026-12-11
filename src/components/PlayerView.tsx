@@ -23,6 +23,7 @@ function createInitialMarked(includeFree: boolean): boolean[][] {
 }
 
 export const PlayerView: React.FC<PlayerViewProps> = ({ session }) => {
+  const [showTitles, setShowTitles] = useState(session.showSongTitles);
   const [state, setState] = useState<StoredPlayerState>(() => {
     try {
       const raw = localStorage.getItem(session.sessionKey);
@@ -180,14 +181,14 @@ export const PlayerView: React.FC<PlayerViewProps> = ({ session }) => {
                       <span className="font-mono-num relative z-10 text-lg font-extrabold sm:text-2xl">
                         {cell.number ?? '—'}
                       </span>
-                      {session.showSongTitles && cell.track && (
+                      {showTitles && cell.number && (
                         <span
                           className={`relative z-10 mt-0.5 line-clamp-2 text-center text-[9px] leading-tight ${
                             isMarked ? 'opacity-85' : ''
                           }`}
                           style={!isMarked ? { color: 'var(--text-secondary)' } : undefined}
                         >
-                          {cell.track.title}
+                          {session.songs[cell.number - 1] || cell.track?.title || ''}
                         </span>
                       )}
                     </>
@@ -203,9 +204,26 @@ export const PlayerView: React.FC<PlayerViewProps> = ({ session }) => {
           className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-xs"
           style={{ borderColor: 'var(--border-color)' }}
         >
-          <span style={{ color: 'var(--text-muted)' }}>
-            Tap numbers as they are called. Saved automatically.
-          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span style={{ color: 'var(--text-muted)' }}>
+              Tap numbers as they are called. Saved automatically.
+            </span>
+            {session.songs.length > 0 && (
+              <label
+                className="inline-flex cursor-pointer items-center gap-1.5 font-semibold"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                <input
+                  type="checkbox"
+                  checked={showTitles}
+                  onChange={(e) => setShowTitles(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded"
+                  style={{ accentColor: 'var(--accent)' }}
+                />
+                Show Song Titles
+              </label>
+            )}
+          </div>
           <div className="flex items-center gap-2">
             <button
               type="button"

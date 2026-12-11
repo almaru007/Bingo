@@ -30,10 +30,10 @@ export function buildPlayerShareUrl(
   url.searchParams.set('free', includeFree ? '1' : '0');
   url.searchParams.set('titles', showSongTitles ? '1' : '0');
 
-  if (showSongTitles) {
-    const songTitles = columns.flatMap((c) =>
-      c.tracks.map((t) => t.title.replace(/~/g, '-'))
-    );
+  const songTitles = columns.flatMap((c) =>
+    c.tracks.map((t) => t.title.replace(/~/g, '-'))
+  );
+  if (songTitles.length > 0) {
     url.searchParams.set('songs', songTitles.join('~'));
   }
 
