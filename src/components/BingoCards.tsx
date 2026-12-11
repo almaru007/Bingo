@@ -12,6 +12,7 @@ interface BingoCardsProps {
 export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName }) => {
   const [mode, setMode] = useState<'interactive' | 'print'>('interactive');
   const [includeFree, setIncludeFree] = useState(true);
+  const [showNumbers, setShowNumbers] = useState(true);
   const [showSongTitles, setShowSongTitles] = useState(true);
   const [deckCount, setDeckCount] = useState(8);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -69,7 +70,13 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName })
   };
 
   const handleCopyShareLink = async () => {
-    const shareUrl = buildPlayerShareUrl(playlistName, columns, includeFree, showSongTitles);
+    const shareUrl = buildPlayerShareUrl(
+      playlistName,
+      columns,
+      includeFree,
+      showNumbers,
+      showSongTitles
+    );
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopiedLink(true);
@@ -126,6 +133,17 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName })
               style={{ accentColor: 'var(--accent)' }}
             />
             Center FREE Space
+          </label>
+
+          <label className="inline-flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              checked={showNumbers}
+              onChange={(e) => setShowNumbers(e.target.checked)}
+              className="h-4 w-4 rounded"
+              style={{ accentColor: 'var(--accent)' }}
+            />
+            Show Numbers
           </label>
 
           <label className="inline-flex cursor-pointer items-center gap-2">
@@ -316,14 +334,22 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName })
                               aria-hidden="true"
                             />
                           )}
-                          <span className="font-mono-num relative z-10 text-xl font-extrabold sm:text-2xl">
-                            {cell.number ?? '—'}
-                          </span>
+                          {showNumbers && (
+                            <span
+                              className={`font-mono-num relative z-10 font-extrabold ${
+                                showSongTitles ? 'text-base sm:text-xl' : 'text-xl sm:text-2xl'
+                              }`}
+                            >
+                              {cell.number ?? '—'}
+                            </span>
+                          )}
                           {showSongTitles && cell.track && (
                             <span
-                              className={`relative z-10 mt-0.5 line-clamp-2 text-center text-[9px] leading-tight ${
-                                isMarked ? 'opacity-85' : ''
-                              }`}
+                              className={`relative z-10 break-words text-center leading-tight ${
+                                showNumbers
+                                  ? 'mt-0.5 line-clamp-2 text-[9px] sm:text-[10px]'
+                                  : 'line-clamp-4 text-[10px] font-semibold sm:text-xs'
+                              } ${isMarked ? 'opacity-85' : ''}`}
                               style={!isMarked ? { color: 'var(--text-secondary)' } : undefined}
                             >
                               {cell.track.title}
@@ -391,11 +417,23 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName })
                         </span>
                       ) : (
                         <>
-                          <span className="font-mono-num text-lg font-extrabold">
-                            {cell.number ?? '—'}
-                          </span>
+                          {showNumbers && (
+                            <span
+                              className={`font-mono-num font-extrabold ${
+                                showSongTitles ? 'text-sm' : 'text-lg'
+                              }`}
+                            >
+                              {cell.number ?? '—'}
+                            </span>
+                          )}
                           {showSongTitles && cell.track && (
-                            <span className="mt-0.5 line-clamp-2 text-center text-[8px] leading-tight text-neutral-600">
+                            <span
+                              className={`break-words text-center leading-tight text-neutral-700 ${
+                                showNumbers
+                                  ? 'mt-0.5 line-clamp-2 text-[8px]'
+                                  : 'line-clamp-4 text-[10px] font-semibold'
+                              }`}
+                            >
                               {cell.track.title}
                             </span>
                           )}

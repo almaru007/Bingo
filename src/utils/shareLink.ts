@@ -6,6 +6,7 @@ export interface PlayerSessionConfig {
   categories: string[];
   counts: number[];
   includeFree: boolean;
+  showNumbers: boolean;
   showSongTitles: boolean;
   songs: string[];
   sessionKey: string;
@@ -13,12 +14,13 @@ export interface PlayerSessionConfig {
 
 /**
  * Build a shareable player URL encoding the session title, 5 category names,
- * song counts per column, free-space setting, and optional song titles.
+ * song counts per column, free-space setting, and display toggles.
  */
 export function buildPlayerShareUrl(
   playlistName: string,
   columns: CategoryColumn[],
   includeFree: boolean,
+  showNumbers: boolean,
   showSongTitles: boolean
 ): string {
   const url = new URL(window.location.href);
@@ -28,6 +30,7 @@ export function buildPlayerShareUrl(
   url.searchParams.set('cats', columns.map((c) => c.name.replace(/~/g, '-')).join('~'));
   url.searchParams.set('counts', columns.map((c) => c.tracks.length).join(','));
   url.searchParams.set('free', includeFree ? '1' : '0');
+  url.searchParams.set('nums', showNumbers ? '1' : '0');
   url.searchParams.set('titles', showSongTitles ? '1' : '0');
 
   const songTitles = columns.flatMap((c) =>
@@ -49,6 +52,7 @@ export function parsePlayerSessionFromUrl(): PlayerSessionConfig | null {
 
   const title = params.get('title') || 'Music Bingo';
   const includeFree = params.get('free') !== '0';
+  const showNumbers = params.get('nums') !== '0';
   const showSongTitles = params.get('titles') !== '0';
 
   let categories = ['Category 1', 'Category 2', 'Category 3', 'Category 4', 'Category 5'];
@@ -104,13 +108,14 @@ export function parsePlayerSessionFromUrl(): PlayerSessionConfig | null {
     }
   }
 
-  const sessionKey = `music-bingo-player:${title}:${categories.join('|')}:${counts.join(',')}:${includeFree}:${showSongTitles}:${songs.length}`;
+  const sessionKey = `music-bingo-player:${title}:${categories.join('|')}:${counts.join(',')}:${includeFree}:${showNumbers}:${showSongTitles}:${songs.length}`;
 
   return {
     title,
     categories,
     counts,
     includeFree,
+    showNumbers,
     showSongTitles,
     songs,
     sessionKey,

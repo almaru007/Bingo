@@ -23,6 +23,7 @@ function createInitialMarked(includeFree: boolean): boolean[][] {
 }
 
 export const PlayerView: React.FC<PlayerViewProps> = ({ session }) => {
+  const [showNumbers, setShowNumbers] = useState(session.showNumbers);
   const [showTitles, setShowTitles] = useState(session.showSongTitles);
   const [state, setState] = useState<StoredPlayerState>(() => {
     try {
@@ -178,14 +179,22 @@ export const PlayerView: React.FC<PlayerViewProps> = ({ session }) => {
                           aria-hidden="true"
                         />
                       )}
-                      <span className="font-mono-num relative z-10 text-lg font-extrabold sm:text-2xl">
-                        {cell.number ?? '—'}
-                      </span>
+                      {showNumbers && (
+                        <span
+                          className={`font-mono-num relative z-10 font-extrabold ${
+                            showTitles ? 'text-base sm:text-xl' : 'text-lg sm:text-2xl'
+                          }`}
+                        >
+                          {cell.number ?? '—'}
+                        </span>
+                      )}
                       {showTitles && cell.number && (
                         <span
-                          className={`relative z-10 mt-0.5 line-clamp-2 text-center text-[9px] leading-tight ${
-                            isMarked ? 'opacity-85' : ''
-                          }`}
+                          className={`relative z-10 break-words text-center leading-tight ${
+                            showNumbers
+                              ? 'mt-0.5 line-clamp-2 text-[9px] sm:text-[10px]'
+                              : 'line-clamp-4 text-[10px] font-semibold sm:text-xs'
+                          } ${isMarked ? 'opacity-85' : ''}`}
                           style={!isMarked ? { color: 'var(--text-secondary)' } : undefined}
                         >
                           {session.songs[cell.number - 1] || cell.track?.title || ''}
@@ -208,6 +217,19 @@ export const PlayerView: React.FC<PlayerViewProps> = ({ session }) => {
             <span style={{ color: 'var(--text-muted)' }}>
               Tap numbers as they are called. Saved automatically.
             </span>
+            <label
+              className="inline-flex cursor-pointer items-center gap-1.5 font-semibold"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              <input
+                type="checkbox"
+                checked={showNumbers}
+                onChange={(e) => setShowNumbers(e.target.checked)}
+                className="h-3.5 w-3.5 rounded"
+                style={{ accentColor: 'var(--accent)' }}
+              />
+              Show Numbers
+            </label>
             {session.songs.length > 0 && (
               <label
                 className="inline-flex cursor-pointer items-center gap-1.5 font-semibold"
