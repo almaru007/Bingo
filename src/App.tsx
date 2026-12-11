@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Disc3, Grid3X3, ListMusic, Palette, Radio } from 'lucide-react';
 import { BingoCards } from './components/BingoCards';
+import { ChristmasBackdrop } from './components/ChristmasBackdrop';
 import { HostTracker } from './components/HostTracker';
 import { NinetiesBackdrop } from './components/NinetiesBackdrop';
 import { PlayerView } from './components/PlayerView';
@@ -18,12 +19,13 @@ import {
 } from './utils/categorize';
 
 type Tab = 'setup' | 'tracker' | 'cards';
-type Theme = 'vinyl' | '90s' | 'pro';
+type Theme = 'vinyl' | '90s' | 'pro' | 'xmas';
 
 const THEMES: { id: Theme; label: string; dot: string }[] = [
   { id: 'vinyl', label: 'Vinyl', dot: '#1ed760' },
   { id: '90s', label: '90s', dot: '#ffd400' },
   { id: 'pro', label: 'Titanium', dot: '#d4d4d8' },
+  { id: 'xmas', label: 'Xmas', dot: '#dc2626' },
 ];
 
 const HOST_STORAGE_KEY = 'music-bingo-host-v1';
@@ -255,6 +257,7 @@ export function App() {
     <div className="relative min-h-screen">
       {theme === 'pro' && <Ps2Backdrop />}
       {theme === '90s' && <NinetiesBackdrop />}
+      {theme === 'xmas' && <ChristmasBackdrop />}
       {/* Editorial Masthead */}
       <header
         className="no-print relative z-10 border-b"

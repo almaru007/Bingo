@@ -14,14 +14,44 @@ export function shuffleArray<T>(items: T[]): T[] {
 }
 
 /**
- * Pick up to 60 tracks from a playlist (either first 60 or random 60).
+ * Normalize a song title and extract its first 4 words as a deduplication key.
+ */
+function getFirstFourWordsKey(title: string): string {
+  const words = title
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  return words.slice(0, 4).join(' ');
+}
+
+/**
+ * Remove duplicate songs whose first 4 words in the title match an earlier song.
+ */
+export function deduplicateTracks(tracks: Track[]): Track[] {
+  const seen = new Set<string>();
+  const unique: Track[] = [];
+  for (const track of tracks) {
+    const key = getFirstFourWordsKey(track.title);
+    if (!key || !seen.has(key)) {
+      if (key) seen.add(key);
+      unique.push(track);
+    }
+  }
+  return unique;
+}
+
+/**
+ * Pick up to 60 unique tracks from a playlist (either first 60 or random 60).
  */
 export function selectUpTo60Tracks(tracks: Track[], mode: 'first' | 'random'): Track[] {
-  if (tracks.length <= MAX_SONGS) return [...tracks];
+  const unique = deduplicateTracks(tracks);
+  if (unique.length <= MAX_SONGS) return unique;
   if (mode === 'random') {
-    return shuffleArray(tracks).slice(0, MAX_SONGS);
+    return shuffleArray(unique).slice(0, MAX_SONGS);
   }
-  return tracks.slice(0, MAX_SONGS);
+  return unique.slice(0, MAX_SONGS);
 }
 
 /**

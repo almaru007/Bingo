@@ -8,7 +8,7 @@ export interface PlayerSessionConfig {
   includeFree: boolean;
   showNumbers: boolean;
   showSongTitles: boolean;
-  theme?: 'vinyl' | '90s' | 'pro';
+  theme?: 'vinyl' | '90s' | 'pro' | 'xmas';
   songs: string[];
   sessionKey: string;
 }
@@ -23,7 +23,7 @@ export function buildPlayerShareUrl(
   includeFree: boolean,
   showNumbers: boolean,
   showSongTitles: boolean,
-  theme: 'vinyl' | '90s' | 'pro'
+  theme: 'vinyl' | '90s' | 'pro' | 'xmas'
 ): string {
   const url = new URL(window.location.href);
   url.search = '';
@@ -59,7 +59,9 @@ export function parsePlayerSessionFromUrl(): PlayerSessionConfig | null {
   const showSongTitles = params.get('titles') !== '0';
   const rawTheme = params.get('theme');
   const theme =
-    rawTheme === 'vinyl' || rawTheme === '90s' || rawTheme === 'pro' ? rawTheme : undefined;
+    rawTheme === 'vinyl' || rawTheme === '90s' || rawTheme === 'pro' || rawTheme === 'xmas'
+      ? rawTheme
+      : undefined;
 
   let categories = ['Category 1', 'Category 2', 'Category 3', 'Category 4', 'Category 5'];
   const rawCats = params.get('cats') || '';

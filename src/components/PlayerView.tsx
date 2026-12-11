@@ -173,12 +173,6 @@ export const PlayerView: React.FC<PlayerViewProps> = ({ session }) => {
                     </div>
                   ) : (
                     <>
-                      {isMarked && (
-                        <span
-                          className="daub-stamped pointer-events-none absolute inset-1.5 rounded-full border-2 border-white/40"
-                          aria-hidden="true"
-                        />
-                      )}
                       {showNumbers && (
                         <span
                           className={`font-mono-num relative z-10 font-extrabold ${

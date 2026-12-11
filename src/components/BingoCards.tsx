@@ -7,7 +7,7 @@ import { buildPlayerShareUrl } from '../utils/shareLink';
 interface BingoCardsProps {
   columns: CategoryColumn[];
   playlistName: string;
-  theme: 'vinyl' | '90s' | 'pro';
+  theme: 'vinyl' | '90s' | 'pro' | 'xmas';
 }
 
 export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, theme }) => {
@@ -329,13 +329,6 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
                         </div>
                       ) : (
                         <>
-                          {/* Subtle ink dauber ring when marked */}
-                          {isMarked && (
-                            <span
-                              className="daub-stamped pointer-events-none absolute inset-1.5 rounded-full border-2 border-white/40"
-                              aria-hidden="true"
-                            />
-                          )}
                           {showNumbers && (
                             <span
                               className={`font-mono-num relative z-10 font-extrabold ${

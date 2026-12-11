@@ -69,6 +69,29 @@
   --cat-contrast: #000000;
 }
 
+/* Festive Christmas Pine, Berry Red & Gold theme */
+[data-theme="xmas"] {
+  --bg-canvas: #071b12;
+  --bg-surface: rgba(13, 38, 27, 0.82);
+  --bg-muted: rgba(20, 56, 39, 0.88);
+  --bg-subtle: rgba(8, 26, 18, 0.78);
+  --text-primary: #fdfbf7;
+  --text-secondary: #cde4d5;
+  --text-muted: #8ab59b;
+  --border-color: rgba(251, 191, 36, 0.28);
+  --border-strong: #fbbf24;
+  --accent: #dc2626;
+  --accent-contrast: #ffffff;
+  --accent-soft: rgba(220, 38, 38, 0.2);
+  --shadow-card: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --shadow-pop: 0 4px 14px rgba(0, 0, 0, 0.4);
+  --radius-card: 18px;
+  --border-width: 1.5px;
+  --font-body: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Fraunces', Georgia, serif;
+  --cat-contrast: #ffffff;
+}
+
 body {
   font-family: var(--font-body);
   background-color: var(--bg-canvas);
@@ -76,8 +99,9 @@ body {
   transition: background-color 220ms ease, color 220ms ease;
 }
 
-/* Frosted glass blur over PS2 animated backdrop in Titanium Pro mode */
-[data-theme="pro"] .studio-card {
+/* Frosted glass blur over PS2 & Christmas animated backdrops */
+[data-theme="pro"] .studio-card,
+[data-theme="xmas"] .studio-card {
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
@@ -132,6 +156,13 @@ body {
 [data-theme="pro"] .cat-accent-2 { --cat-color: #e4e4e7; --cat-bg: rgba(228, 228, 231, 0.12); }
 [data-theme="pro"] .cat-accent-3 { --cat-color: #a1a1aa; --cat-bg: rgba(161, 161, 170, 0.12); }
 [data-theme="pro"] .cat-accent-4 { --cat-color: #cbd5e1; --cat-bg: rgba(203, 213, 225, 0.12); }
+
+/* Christmas festive category accents */
+[data-theme="xmas"] .cat-accent-0 { --cat-color: #dc2626; --cat-bg: rgba(220, 38, 38, 0.22); }
+[data-theme="xmas"] .cat-accent-1 { --cat-color: #16a34a; --cat-bg: rgba(22, 163, 74, 0.22); }
+[data-theme="xmas"] .cat-accent-2 { --cat-color: #d97706; --cat-bg: rgba(217, 119, 6, 0.24); }
+[data-theme="xmas"] .cat-accent-3 { --cat-color: #0284c7; --cat-bg: rgba(2, 132, 199, 0.22); }
+[data-theme="xmas"] .cat-accent-4 { --cat-color: #be185d; --cat-bg: rgba(190, 24, 93, 0.22); }
 
 /* Subtle ink dauber stamp animation */
 @keyframes daub-pop {
