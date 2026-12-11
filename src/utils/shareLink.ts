@@ -25,14 +25,16 @@ export function buildPlayerShareUrl(
   url.search = '';
   url.searchParams.set('play', '1');
   url.searchParams.set('title', playlistName || 'Music Bingo');
-  url.searchParams.set('cats', JSON.stringify(columns.map((c) => c.name)));
-  url.searchParams.set('counts', JSON.stringify(columns.map((c) => c.tracks.length)));
+  url.searchParams.set('cats', columns.map((c) => c.name.replace(/~/g, '-')).join('~'));
+  url.searchParams.set('counts', columns.map((c) => c.tracks.length).join(','));
   url.searchParams.set('free', includeFree ? '1' : '0');
   url.searchParams.set('titles', showSongTitles ? '1' : '0');
 
   if (showSongTitles) {
-    const songTitles = columns.flatMap((c) => c.tracks.map((t) => t.title));
-    url.searchParams.set('songs', JSON.stringify(songTitles));
+    const songTitles = columns.flatMap((c) =>
+      c.tracks.map((t) => t.title.replace(/~/g, '-'))
+    );
+    url.searchParams.set('songs', songTitles.join('~'));
   }
 
   return url.toString();
@@ -50,39 +52,59 @@ export function parsePlayerSessionFromUrl(): PlayerSessionConfig | null {
   const showSongTitles = params.get('titles') === '1';
 
   let categories = ['Category 1', 'Category 2', 'Category 3', 'Category 4', 'Category 5'];
-  let counts = [12, 12, 12, 12, 12];
-  let songs: string[] = [];
-
-  try {
-    const rawCats = JSON.parse(params.get('cats') || '[]');
-    if (Array.isArray(rawCats) && rawCats.length === 5) {
-      categories = rawCats.map((c, idx) => String(c || `Category ${idx + 1}`));
-    }
-  } catch {
-    // Use defaults
-  }
-
-  try {
-    const rawCounts = JSON.parse(params.get('counts') || '[]');
-    if (Array.isArray(rawCounts) && rawCounts.length === 5) {
-      counts = rawCounts.map((n) => Math.max(0, Math.min(12, Number(n) || 0)));
-    }
-  } catch {
-    // Use defaults
-  }
-
-  if (showSongTitles) {
+  const rawCats = params.get('cats') || '';
+  if (rawCats.startsWith('[')) {
     try {
-      const rawSongs = JSON.parse(params.get('songs') || '[]');
-      if (Array.isArray(rawSongs)) {
-        songs = rawSongs.map((s) => String(s || ''));
+      const parsed = JSON.parse(rawCats);
+      if (Array.isArray(parsed) && parsed.length === 5) {
+        categories = parsed.map((c, idx) => String(c || `Category ${idx + 1}`));
       }
     } catch {
-      songs = [];
+      // Use defaults
+    }
+  } else if (rawCats.includes('~')) {
+    const split = rawCats.split('~');
+    if (split.length === 5) {
+      categories = split.map((c, idx) => c || `Category ${idx + 1}`);
     }
   }
 
-  const sessionKey = `music-bingo-player:${title}:${categories.join('|')}:${counts.join(',')}:${includeFree}:${showSongTitles}`;
+  let counts = [12, 12, 12, 12, 12];
+  const rawCounts = params.get('counts') || '';
+  if (rawCounts.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(rawCounts);
+      if (Array.isArray(parsed) && parsed.length === 5) {
+        counts = parsed.map((n) => Math.max(0, Math.min(12, Number(n) || 0)));
+      }
+    } catch {
+      // Use defaults
+    }
+  } else if (rawCounts.includes(',')) {
+    const split = rawCounts.split(',');
+    if (split.length === 5) {
+      counts = split.map((n) => Math.max(0, Math.min(12, Number(n) || 0)));
+    }
+  }
+
+  let songs: string[] = [];
+  const rawSongs = params.get('songs') || '';
+  if (rawSongs) {
+    if (rawSongs.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(rawSongs);
+        if (Array.isArray(parsed)) {
+          songs = parsed.map((s) => String(s || ''));
+        }
+      } catch {
+        songs = [];
+      }
+    } else {
+      songs = rawSongs.split('~');
+    }
+  }
+
+  const sessionKey = `music-bingo-player:${title}:${categories.join('|')}:${counts.join(',')}:${includeFree}:${showSongTitles}:${songs.length}`;
 
   return {
     title,
