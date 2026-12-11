@@ -1,0 +1,473 @@
+import React, { useState } from 'react';
+import {
+  ArrowRightLeft,
+  Disc3,
+  GripVertical,
+  Loader2,
+  Music2,
+  Pause,
+  Play,
+  Shuffle,
+  Sparkles,
+  Upload,
+} from 'lucide-react';
+import type { CategoryColumn, Track } from '../types';
+import { SONGS_PER_CATEGORY } from '../utils/categorize';
+
+interface PlaylistSetupProps {
+  playlistUrl: string;
+  setPlaylistUrl: (url: string) => void;
+  playlistName: string;
+  allTracksCount: number;
+  selectionMode: 'first' | 'random';
+  setSelectionMode: (mode: 'first' | 'random') => void;
+  columns: CategoryColumn[];
+  loading: boolean;
+  error: string | null;
+  onFetchPlaylist: (urlOverride?: string) => void;
+  onImportManual: (text: string) => void;
+  onRecategorize: () => void;
+  onShuffleColumns: () => void;
+  onRenameCategory: (colIndex: number, name: string) => void;
+  onMoveTrack: (fromCol: number, fromIdx: number, toCol: number) => void;
+  playingPreviewId: string | null;
+  onTogglePreview: (track: Track) => void;
+}
+
+const EXAMPLE_URL =
+  'https://open.spotify.com/playlist/49XoAoNA0ISh1JbRjDp0vA?si=2a5030a1976c49ba';
+
+export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
+  playlistUrl,
+  setPlaylistUrl,
+  playlistName,
+  allTracksCount,
+  selectionMode,
+  setSelectionMode,
+  columns,
+  loading,
+  error,
+  onFetchPlaylist,
+  onImportManual,
+  onRecategorize,
+  onShuffleColumns,
+  onRenameCategory,
+  onMoveTrack,
+  playingPreviewId,
+  onTogglePreview,
+}) => {
+  const [showManual, setShowManual] = useState(false);
+  const [manualText, setManualText] = useState('');
+  const [dragInfo, setDragInfo] = useState<{ colIdx: number; trackIdx: number } | null>(null);
+
+  const totalAssigned = columns.reduce((acc, c) => acc + c.tracks.length, 0);
+
+  let runningNumber = 1;
+  const colStartNumbers = columns.map((col) => {
+    const start = runningNumber;
+    runningNumber += col.tracks.length;
+    return start;
+  });
+
+  return (
+    <div className="space-y-6">
+      {/* Playlist Importer */}
+      <section className="studio-card p-5 sm:p-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end">
+          <div className="flex-1">
+            <label
+              className="mb-2 block text-[11px] font-bold tracking-widest uppercase"
+              style={{ color: 'var(--accent)' }}
+            >
+              Step 1 — Import Spotify Playlist
+            </label>
+            <div className="flex flex-col gap-2.5 sm:flex-row">
+              <input
+                type="text"
+                value={playlistUrl}
+                onChange={(e) => setPlaylistUrl(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && onFetchPlaylist()}
+                placeholder="https://open.spotify.com/playlist/..."
+                className="flex-1 rounded-xl border px-4 py-2.5 text-sm focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  borderColor: 'var(--border-color)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+              <button
+                onClick={() => onFetchPlaylist()}
+                disabled={loading}
+                className="studio-pill-shadow inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition hover:opacity-90 disabled:opacity-50"
+                style={{
+                  backgroundColor: 'var(--accent)',
+                  color: 'var(--accent-contrast)',
+                }}
+              >
+                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Disc3 className="h-4 w-4" />}
+                {loading ? 'Importing...' : 'Load Playlist'}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setPlaylistUrl(EXAMPLE_URL);
+                onFetchPlaylist(EXAMPLE_URL);
+              }}
+              className="rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition hover:opacity-80"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-color)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              Load Example Playlist
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowManual((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition hover:opacity-80"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-color)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Paste Songs
+            </button>
+          </div>
+        </div>
+
+        {error && (
+          <div
+            className="mt-3 rounded-xl border px-4 py-2.5 text-sm font-medium"
+            style={{
+              backgroundColor: 'var(--accent-soft)',
+              borderColor: 'var(--accent)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            {error}
+          </div>
+        )}
+
+        {showManual && (
+          <div
+            className="mt-4 rounded-xl border p-4"
+            style={{
+              backgroundColor: 'var(--bg-subtle)',
+              borderColor: 'var(--border-color)',
+            }}
+          >
+            <p className="mb-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
+              Paste up to 60 songs, one per line (<code>Song Title - Artist</code>):
+            </p>
+            <textarea
+              rows={5}
+              value={manualText}
+              onChange={(e) => setManualText(e.target.value)}
+              placeholder={"Don't You (Forget About Me) - Simple Minds\nAfrica - TOTO\nTake On Me - a-ha"}
+              className="w-full rounded-lg border p-3 text-sm focus:outline-none"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-color)',
+                color: 'var(--text-primary)',
+              }}
+            />
+            <div className="mt-2.5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowManual(false)}
+                className="rounded-lg px-3 py-1.5 text-xs font-medium"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onImportManual(manualText);
+                  setShowManual(false);
+                }}
+                className="rounded-lg px-4 py-1.5 text-xs font-bold"
+                style={{
+                  backgroundColor: 'var(--accent)',
+                  color: 'var(--accent-contrast)',
+                }}
+              >
+                Import Tracks
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Editorial Deck Summary Bar */}
+      {totalAssigned > 0 && (
+        <section className="studio-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+          <div className="flex items-center gap-3.5">
+            <div
+              className="flex h-10 w-10 items-center justify-center rounded-xl"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                color: 'var(--accent)',
+              }}
+            >
+              <Music2 className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="font-display text-lg font-bold leading-tight">{playlistName}</h2>
+              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                <span className="font-mono-num font-bold" style={{ color: 'var(--accent)' }}>
+                  {totalAssigned}
+                </span>{' '}
+                of {allTracksCount} tracks arranged in 5 categories (numbered 1–{totalAssigned})
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {allTracksCount > 60 && (
+              <div
+                className="inline-flex rounded-xl border p-0.5 text-xs"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  borderColor: 'var(--border-color)',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelectionMode('first')}
+                  className="rounded-lg px-3 py-1.5 font-semibold transition"
+                  style={
+                    selectionMode === 'first'
+                      ? { backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }
+                      : { color: 'var(--text-secondary)' }
+                  }
+                >
+                  First 60
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectionMode('random')}
+                  className="rounded-lg px-3 py-1.5 font-semibold transition"
+                  style={
+                    selectionMode === 'random'
+                      ? { backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }
+                      : { color: 'var(--text-secondary)' }
+                  }
+                >
+                  Random 60
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onRecategorize}
+              className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition hover:opacity-80"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-color)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+              Auto-Categorize
+            </button>
+
+            <button
+              type="button"
+              onClick={onShuffleColumns}
+              className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition hover:opacity-80"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-color)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <Shuffle className="h-3.5 w-3.5" style={{ color: 'var(--text-secondary)' }} />
+              Shuffle All
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* 5-Column Category Grid */}
+      {totalAssigned > 0 ? (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
+          {columns.map((col, colIdx) => {
+            const startNum = colStartNumbers[colIdx];
+            const endNum = startNum + col.tracks.length - 1;
+
+            return (
+              <div
+                key={col.id}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={() => {
+                  if (dragInfo && dragInfo.colIdx !== colIdx) {
+                    onMoveTrack(dragInfo.colIdx, dragInfo.trackIdx, colIdx);
+                  }
+                  setDragInfo(null);
+                }}
+                className={`studio-card cat-accent-${colIdx} flex flex-col overflow-hidden`}
+              >
+                {/* Top Color Accent Rule */}
+                <div className="h-1.5 w-full" style={{ backgroundColor: 'var(--cat-color)' }} />
+
+                <div
+                  className="border-b p-3.5"
+                  style={{ borderColor: 'var(--border-color)' }}
+                >
+                  <div className="mb-1.5 flex items-center justify-between text-[10px] font-bold tracking-wider uppercase">
+                    <span style={{ color: 'var(--cat-color)' }}>Column {colIdx + 1}</span>
+                    <span
+                      className="font-mono-num rounded-full px-2 py-0.5"
+                      style={{
+                        backgroundColor: 'var(--cat-bg)',
+                        color: 'var(--cat-color)',
+                      }}
+                    >
+                      {col.tracks.length > 0 ? `${startNum}–${endNum}` : 'Empty'} ({col.tracks.length}/{SONGS_PER_CATEGORY})
+                    </span>
+                  </div>
+                  <input
+                    type="text"
+                    value={col.name}
+                    onChange={(e) => onRenameCategory(colIdx, e.target.value)}
+                    aria-label={`Category ${colIdx + 1} name`}
+                    className="font-display w-full rounded-lg border border-transparent px-2 py-1 text-base font-bold transition focus:outline-none"
+                    style={{
+                      backgroundColor: 'var(--bg-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                </div>
+
+                <div className="flex-1 space-y-1.5 p-2.5">
+                  {col.tracks.map((track, trackIdx) => {
+                    const songNumber = startNum + trackIdx;
+                    const isPlaying = playingPreviewId === track.id;
+
+                    return (
+                      <div
+                        key={track.id}
+                        draggable
+                        onDragStart={() => setDragInfo({ colIdx, trackIdx })}
+                        onDragEnd={() => setDragInfo(null)}
+                        className="group flex items-start gap-2 rounded-xl border p-2 text-xs transition"
+                        style={{
+                          backgroundColor: 'var(--bg-subtle)',
+                          borderColor: 'var(--border-color)',
+                        }}
+                      >
+                        <div className="mt-0.5 flex items-center gap-1">
+                          <GripVertical
+                            className="h-3.5 w-3.5 cursor-grab opacity-40 group-hover:opacity-90"
+                            style={{ color: 'var(--text-muted)' }}
+                          />
+                          <span
+                            className="font-mono-num inline-flex h-5 w-6 items-center justify-center rounded text-[11px] font-bold"
+                            style={{
+                              backgroundColor: 'var(--cat-bg)',
+                              color: 'var(--cat-color)',
+                            }}
+                          >
+                            {String(songNumber).padStart(2, '0')}
+                          </span>
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className="truncate font-semibold"
+                            style={{ color: 'var(--text-primary)' }}
+                            title={track.title}
+                          >
+                            {track.title}
+                          </p>
+                          <p
+                            className="truncate text-[11px]"
+                            style={{ color: 'var(--text-secondary)' }}
+                            title={track.artist}
+                          >
+                            {track.artist}
+                          </p>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          {track.previewUrl && (
+                            <button
+                              type="button"
+                              onClick={() => onTogglePreview(track)}
+                              title={isPlaying ? 'Pause 30s preview' : 'Play 30s preview'}
+                              className="rounded-lg p-1 transition"
+                              style={
+                                isPlaying
+                                  ? {
+                                      backgroundColor: 'var(--cat-color)',
+                                      color: 'var(--cat-contrast)',
+                                    }
+                                  : { color: 'var(--text-muted)' }
+                              }
+                            >
+                              {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                            </button>
+                          )}
+                          <select
+                            aria-label={`Move ${track.title} to category`}
+                            value={colIdx}
+                            onChange={(e) => onMoveTrack(colIdx, trackIdx, Number(e.target.value))}
+                            title="Move to another category"
+                            className="w-5 cursor-pointer appearance-none rounded bg-transparent text-center text-[11px] focus:outline-none"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            {columns.map((targetCol, targetIdx) => (
+                              <option key={targetCol.id} value={targetIdx}>
+                                → {targetCol.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div
+          className="studio-card flex flex-col items-center justify-center border-dashed py-16 text-center"
+          style={{ borderColor: 'var(--border-color)' }}
+        >
+          <div
+            className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl"
+            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+          >
+            <Disc3 className="h-7 w-7" />
+          </div>
+          <h3 className="font-display text-xl font-bold">Ready for your playlist</h3>
+          <p className="mt-1.5 max-w-md text-sm" style={{ color: 'var(--text-secondary)' }}>
+            Paste any public Spotify playlist URL above, or click{' '}
+            <span className="font-semibold" style={{ color: 'var(--accent)' }}>
+              Load Example Playlist
+            </span>{' '}
+            to auto-build your 5×12 Music Bingo board.
+          </p>
+          <p
+            className="mt-3 flex items-center gap-1.5 text-xs"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <ArrowRightLeft className="h-3.5 w-3.5" />
+            Rename any column or drag songs between categories once loaded.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+};

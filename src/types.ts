@@ -1,0 +1,44 @@
+export interface Track {
+  id: string;
+  title: string;
+  artist: string;
+  durationMs?: number;
+  previewUrl?: string | null;
+  uri?: string | null;
+  releaseYear?: number;
+  albumArt?: string | null;
+}
+
+export interface CategoryColumn {
+  id: string;
+  name: string;
+  tracks: Track[];
+}
+
+export interface NumberedTrack extends Track {
+  number: number; // 1..60
+  categoryIndex: number; // 0..4
+  categoryName: string;
+}
+
+export interface PlaylistResponse {
+  id: string;
+  name: string;
+  coverUrl?: string | null;
+  totalTracks: number;
+  tracks: Track[];
+  source: 'spotify-api' | 'spotify-embed' | 'manual';
+}
+
+export interface BingoCell {
+  number: number | null; // null when FREE space
+  isFree?: boolean;
+  track?: NumberedTrack;
+}
+
+export interface BingoCard {
+  id: string;
+  cardNumber: number;
+  /** 5 rows x 5 columns */
+  grid: BingoCell[][];
+}

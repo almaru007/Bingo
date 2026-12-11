@@ -1,0 +1,410 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Disc3, Grid3X3, ListMusic, Palette, Radio } from 'lucide-react';
+import { BingoCards } from './components/BingoCards';
+import { HostTracker } from './components/HostTracker';
+import { NinetiesBackdrop } from './components/NinetiesBackdrop';
+import { PlayerView } from './components/PlayerView';
+import { PlaylistSetup } from './components/PlaylistSetup';
+import { Ps2Backdrop } from './components/Ps2Backdrop';
+import type { CategoryColumn, PlaylistResponse, Track } from './types';
+import { parsePlayerSessionFromUrl } from './utils/shareLink';
+import {
+  autoCategorizeTracks,
+  getNumberedTracks,
+  parseManualTrackList,
+  selectUpTo60Tracks,
+  shuffleArray,
+  SONGS_PER_CATEGORY,
+} from './utils/categorize';
+
+type Tab = 'setup' | 'tracker' | 'cards';
+type Theme = 'vinyl' | '90s' | 'pro';
+
+const THEMES: { id: Theme; label: string; dot: string }[] = [
+  { id: 'vinyl', label: 'Vinyl', dot: '#1ed760' },
+  { id: '90s', label: '90s', dot: '#ffd400' },
+  { id: 'pro', label: 'Titanium', dot: '#d4d4d8' },
+];
+
+export function App() {
+  const playerSession = useMemo(() => parsePlayerSessionFromUrl(), []);
+  const [theme, setTheme] = useState<Theme>('vinyl');
+  const [activeTab, setActiveTab] = useState<Tab>('setup');
+  const [playlistUrl, setPlaylistUrl] = useState('');
+  const [playlistName, setPlaylistName] = useState('My Music Bingo');
+  const [allTracks, setAllTracks] = useState<Track[]>([]);
+  const [selectionMode, setSelectionMode] = useState<'first' | 'random'>('first');
+  const [columns, setColumns] = useState<CategoryColumn[]>([]);
+  const [calledNumbers, setCalledNumbers] = useState<number[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [playingPreviewId, setPlayingPreviewId] = useState<string | null>(null);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    return () => {
+      audioRef.current?.pause();
+    };
+  }, []);
+
+  const applyTracks = (tracks: Track[], mode: 'first' | 'random') => {
+    const selected = selectUpTo60Tracks(tracks, mode);
+    setColumns(autoCategorizeTracks(selected));
+    setCalledNumbers([]);
+  };
+
+  const handleSelectionModeChange = (mode: 'first' | 'random') => {
+    setSelectionMode(mode);
+    if (allTracks.length > 0) {
+      applyTracks(allTracks, mode);
+    }
+  };
+
+  const handleFetchPlaylist = async (urlOverride?: string) => {
+    const target = (urlOverride ?? playlistUrl).trim();
+    if (!target) {
+      setError('Please enter a Spotify playlist URL or ID.');
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/playlist?url=${encodeURIComponent(target)}`);
+      const data: PlaylistResponse & { error?: string } = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to fetch playlist.');
+      }
+
+      setPlaylistName(data.name || 'Spotify Playlist');
+      setAllTracks(data.tracks);
+      applyTracks(data.tracks, selectionMode);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load playlist.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleImportManual = (text: string) => {
+    const parsed = parseManualTrackList(text);
+    if (parsed.length === 0) {
+      setError('No songs found in the pasted text.');
+      return;
+    }
+    setError(null);
+    setPlaylistName('Custom Song List');
+    setAllTracks(parsed);
+    applyTracks(parsed, 'first');
+  };
+
+  const handleRecategorize = () => {
+    const currentTracks = columns.flatMap((c) => c.tracks);
+    setColumns(autoCategorizeTracks(currentTracks));
+    setCalledNumbers([]);
+  };
+
+  const handleShuffleColumns = () => {
+    const currentTracks = shuffleArray(columns.flatMap((c) => c.tracks));
+    const total = currentTracks.length;
+    const base = Math.floor(total / 5);
+    const rem = total % 5;
+    let offset = 0;
+    const nextCols = columns.map((col, idx) => {
+      const count = Math.min(SONGS_PER_CATEGORY, base + (idx < rem ? 1 : 0));
+      const slice = currentTracks.slice(offset, offset + count);
+      offset += count;
+      return { ...col, tracks: slice };
+    });
+    setColumns(nextCols);
+    setCalledNumbers([]);
+  };
+
+  const handleRenameCategory = (colIndex: number, name: string) => {
+    setColumns((prev) =>
+      prev.map((col, idx) => (idx === colIndex ? { ...col, name } : col))
+    );
+  };
+
+  const handleMoveTrack = (fromCol: number, fromIdx: number, toCol: number) => {
+    if (fromCol === toCol) return;
+    setColumns((prev) => {
+      const next = prev.map((c) => ({ ...c, tracks: [...c.tracks] }));
+      const [moved] = next[fromCol].tracks.splice(fromIdx, 1);
+      if (!moved) return prev;
+      if (next[toCol].tracks.length >= SONGS_PER_CATEGORY) {
+        const swapped = next[toCol].tracks.pop();
+        if (swapped) next[fromCol].tracks.push(swapped);
+      }
+      next[toCol].tracks.push(moved);
+      return next;
+    });
+  };
+
+  const handleToggleCall = (num: number) => {
+    setCalledNumbers((prev) =>
+      prev.includes(num) ? prev.filter((n) => n !== num) : [...prev, num]
+    );
+  };
+
+  const playTrackPreview = (track: Track) => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+    if (!track.previewUrl) {
+      setPlayingPreviewId(null);
+      return;
+    }
+    const audio = new Audio(track.previewUrl);
+    audio.onended = () => setPlayingPreviewId(null);
+    audio.play().catch(() => setPlayingPreviewId(null));
+    audioRef.current = audio;
+    setPlayingPreviewId(track.id);
+  };
+
+  const handleCallRandom = () => {
+    const numbered = getNumberedTracks(columns);
+    const remaining = numbered.filter((t) => !calledNumbers.includes(t.number));
+    if (remaining.length === 0) return;
+    const pick = remaining[Math.floor(Math.random() * remaining.length)];
+    setCalledNumbers((prev) => [...prev, pick.number]);
+    playTrackPreview(pick);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === 'ArrowRight' || e.key === 'MediaTrackNext') {
+        if (columns.length === 0) return;
+        e.preventDefault();
+        handleCallRandom();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  const handleTogglePreview = (track: Track) => {
+    if (!track.previewUrl) return;
+    if (playingPreviewId === track.id) {
+      audioRef.current?.pause();
+      setPlayingPreviewId(null);
+      return;
+    }
+    playTrackPreview(track);
+  };
+
+  return (
+    <div className="relative min-h-screen">
+      {theme === 'pro' && <Ps2Backdrop />}
+      {theme === '90s' && <NinetiesBackdrop />}
+      {/* Editorial Masthead */}
+      <header
+        className="no-print relative z-10 border-b"
+        style={{
+          borderColor: 'var(--border-color)',
+          backgroundColor: 'var(--bg-surface)',
+        }}
+      >
+        <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            {/* Brand */}
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <div
+                  className="studio-pill-shadow flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border"
+                  style={{
+                    backgroundColor: 'var(--accent)',
+                    color: 'var(--accent-contrast)',
+                    borderColor: 'var(--border-strong)',
+                  }}
+                >
+                  <Disc3 className="h-6 w-6" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h1 className="font-display text-xl font-bold tracking-tight sm:text-2xl">
+                      Music Bingo Studio
+                    </h1>
+                    <span
+                      className="font-mono-num hidden rounded-full px-2 py-0.5 text-[10px] font-bold uppercase sm:inline-block"
+                      style={{
+                        backgroundColor: 'var(--bg-muted)',
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      5×12 • 1–60
+                    </span>
+                  </div>
+                  <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                    Curate 5 themed columns, call live tracks, and print custom 5×5 cards.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Navigation + Theme Switcher */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {!playerSession ? (
+                <nav
+                  className="flex flex-wrap gap-1 rounded-xl border p-1"
+                  style={{
+                    backgroundColor: 'var(--bg-subtle)',
+                    borderColor: 'var(--border-color)',
+                  }}
+                >
+                  {[
+                    { id: 'setup' as const, label: '01. Categories', icon: ListMusic },
+                    { id: 'tracker' as const, label: '02. Caller Board', icon: Radio },
+                    { id: 'cards' as const, label: '03. Bingo Cards', icon: Grid3X3 },
+                  ].map(({ id, label, icon: Icon }) => {
+                    const active = activeTab === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setActiveTab(id)}
+                        className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition"
+                        style={
+                          active
+                            ? {
+                                backgroundColor: 'var(--accent)',
+                                color: 'var(--accent-contrast)',
+                                boxShadow: 'var(--shadow-pop)',
+                              }
+                            : {
+                                color: 'var(--text-secondary)',
+                              }
+                        }
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                        {label}
+                      </button>
+                    );
+                  })}
+                </nav>
+              ) : (
+                <a
+                  href={window.location.pathname}
+                  className="rounded-xl border px-3 py-1.5 text-xs font-semibold transition hover:opacity-80"
+                  style={{
+                    backgroundColor: 'var(--bg-subtle)',
+                    borderColor: 'var(--border-color)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  Host a Game
+                </a>
+              )}
+
+              {/* CSS Zen Garden-inspired Theme Switcher */}
+              <div
+                className="flex items-center gap-1 rounded-xl border p-1"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  borderColor: 'var(--border-color)',
+                }}
+                title="Switch visual aesthetic"
+              >
+                <Palette className="ml-1.5 h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
+                {THEMES.map((t) => {
+                  const active = theme === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setTheme(t.id)}
+                      className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition"
+                      style={
+                        active
+                          ? {
+                              backgroundColor: 'var(--bg-surface)',
+                              color: 'var(--text-primary)',
+                              border: '1px solid var(--border-color)',
+                            }
+                          : { color: 'var(--text-muted)' }
+                      }
+                    >
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{ backgroundColor: t.dot }}
+                      />
+                      <span className="hidden sm:inline">{t.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="relative z-10 mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+        {playerSession ? (
+          <PlayerView session={playerSession} />
+        ) : (
+          <>
+            {activeTab === 'setup' && (
+          <PlaylistSetup
+            playlistUrl={playlistUrl}
+            setPlaylistUrl={setPlaylistUrl}
+            playlistName={playlistName}
+            allTracksCount={allTracks.length}
+            selectionMode={selectionMode}
+            setSelectionMode={handleSelectionModeChange}
+            columns={columns}
+            loading={loading}
+            error={error}
+            onFetchPlaylist={handleFetchPlaylist}
+            onImportManual={handleImportManual}
+            onRecategorize={handleRecategorize}
+            onShuffleColumns={handleShuffleColumns}
+            onRenameCategory={handleRenameCategory}
+            onMoveTrack={handleMoveTrack}
+            playingPreviewId={playingPreviewId}
+            onTogglePreview={handleTogglePreview}
+          />
+        )}
+
+        {activeTab === 'tracker' && (
+          <HostTracker
+            columns={columns}
+            calledNumbers={calledNumbers}
+            onToggleCall={handleToggleCall}
+            onCallRandom={handleCallRandom}
+            onUndoLast={() => setCalledNumbers((prev) => prev.slice(0, -1))}
+            onResetCalls={() => setCalledNumbers([])}
+            playingPreviewId={playingPreviewId}
+            onTogglePreview={handleTogglePreview}
+          />
+        )}
+
+        {activeTab === 'cards' && (
+          <BingoCards columns={columns} playlistName={playlistName} />
+        )}
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+export default App;

@@ -1,0 +1,178 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="vinyl"] {
+  --bg-canvas: #11100f;
+  --bg-surface: #1a1816;
+  --bg-muted: #24211e;
+  --bg-subtle: #151412;
+  --text-primary: #f6f1e7;
+  --text-secondary: #b5aca0;
+  --text-muted: #7e766b;
+  --border-color: #2e2a26;
+  --border-strong: #f6f1e7;
+  --accent: #1ed760;
+  --accent-contrast: #0c140e;
+  --accent-soft: rgba(30, 215, 96, 0.14);
+  --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shadow-pop: 0 4px 14px rgba(0, 0, 0, 0.4);
+  --radius-card: 18px;
+  --border-width: 1.5px;
+  --font-body: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Fraunces', Georgia, serif;
+  --cat-contrast: #ffffff;
+}
+
+/* 90s Rugrats-inspired clean white + indigo + layered yellow theme */
+[data-theme="90s"] {
+  --bg-canvas: #ffffff;
+  --bg-surface: #ffffff;
+  --bg-muted: #fff3b0;
+  --bg-subtle: #faf9ff;
+  --text-primary: #3f2a8c;
+  --text-secondary: #5a46a8;
+  --text-muted: #8474c2;
+  --border-color: #3f2a8c;
+  --border-strong: #3f2a8c;
+  --accent: #3f2a8c;
+  --accent-contrast: #ffffff;
+  --accent-soft: #fff3b0;
+  --shadow-card: 5px 5px 0px #ffd400;
+  --shadow-pop: 3px 3px 0px #ffd400;
+  --radius-card: 16px;
+  --border-width: 2px;
+  --font-body: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Gloria Hallelujah', 'DM Sans', cursive, sans-serif;
+  --cat-contrast: #ffffff;
+}
+
+/* Sleek Jet Black & Silver Titanium Pro (iPhone + PS2 backdrop) */
+[data-theme="pro"] {
+  --bg-canvas: #000000;
+  --bg-surface: rgba(17, 17, 20, 0.78);
+  --bg-muted: rgba(28, 28, 33, 0.85);
+  --bg-subtle: rgba(10, 10, 14, 0.72);
+  --text-primary: #f5f5f7;
+  --text-secondary: #a1a1a6;
+  --text-muted: #6e6e73;
+  --border-color: rgba(255, 255, 255, 0.14);
+  --border-strong: #e5e5ea;
+  --accent: #e5e5ea;
+  --accent-contrast: #000000;
+  --accent-soft: rgba(229, 229, 234, 0.12);
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 12px 32px rgba(0, 0, 0, 0.65);
+  --shadow-pop: 0 2px 10px rgba(0, 0, 0, 0.5);
+  --radius-card: 20px;
+  --border-width: 1px;
+  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+  --font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
+  --cat-contrast: #000000;
+}
+
+body {
+  font-family: var(--font-body);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  transition: background-color 220ms ease, color 220ms ease;
+}
+
+/* Frosted glass blur over PS2 animated backdrop in Titanium Pro mode */
+[data-theme="pro"] .studio-card {
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+[data-theme="pro"] .font-display {
+  letter-spacing: -0.025em;
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-card {
+  background-color: var(--bg-surface);
+  border: var(--border-width) solid var(--border-color);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+/* Playful slight wonky tilt on 90s cards */
+[data-theme="90s"] .studio-card:hover {
+  transform: translate(-1px, -1px) rotate(-0.25deg);
+}
+
+.studio-pill-shadow {
+  box-shadow: var(--shadow-pop);
+}
+
+/* Category accent colors */
+.cat-accent-0 { --cat-color: #ff6b52; --cat-bg: rgba(255, 107, 82, 0.16); }
+.cat-accent-1 { --cat-color: #60a5fa; --cat-bg: rgba(96, 165, 250, 0.16); }
+.cat-accent-2 { --cat-color: #fbbf24; --cat-bg: rgba(251, 191, 36, 0.16); }
+.cat-accent-3 { --cat-color: #34d399; --cat-bg: rgba(52, 211, 153, 0.16); }
+.cat-accent-4 { --cat-color: #a78bfa; --cat-bg: rgba(167, 139, 250, 0.16); }
+
+/* 90s Rugrats palette: Indigo, Red, Lime Green, Gold-Yellow, Sky Blue */
+[data-theme="90s"] .cat-accent-0 { --cat-color: #ee3e38; --cat-bg: rgba(238, 62, 56, 0.12); }
+[data-theme="90s"] .cat-accent-1 { --cat-color: #3f2a8c; --cat-bg: rgba(63, 42, 140, 0.12); }
+[data-theme="90s"] .cat-accent-2 { --cat-color: #78c242; --cat-bg: rgba(120, 194, 66, 0.16); }
+[data-theme="90s"] .cat-accent-3 { --cat-color: #e6b800; --cat-bg: rgba(255, 212, 0, 0.24); }
+[data-theme="90s"] .cat-accent-4 { --cat-color: #0099cc; --cat-bg: rgba(0, 153, 204, 0.14); }
+
+/* Titanium Pro sleek silver & graphite accents */
+[data-theme="pro"] .cat-accent-0 { --cat-color: #d4d4d8; --cat-bg: rgba(212, 212, 216, 0.12); }
+[data-theme="pro"] .cat-accent-1 { --cat-color: #9ca3af; --cat-bg: rgba(156, 163, 175, 0.12); }
+[data-theme="pro"] .cat-accent-2 { --cat-color: #e4e4e7; --cat-bg: rgba(228, 228, 231, 0.12); }
+[data-theme="pro"] .cat-accent-3 { --cat-color: #a1a1aa; --cat-bg: rgba(161, 161, 170, 0.12); }
+[data-theme="pro"] .cat-accent-4 { --cat-color: #cbd5e1; --cat-bg: rgba(203, 213, 225, 0.12); }
+
+/* Subtle ink dauber stamp animation */
+@keyframes daub-pop {
+  0% { transform: scale(0.75) rotate(-8deg); opacity: 0.4; }
+  70% { transform: scale(1.06) rotate(2deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+.daub-stamped {
+  animation: daub-pop 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media print {
+  @page {
+    size: portrait;
+    margin: 0.35in;
+  }
+
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #141414 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .bingo-print-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 18px !important;
+  }
+
+  .bingo-print-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border: 2px solid #141414 !important;
+    background: #ffffff !important;
+    color: #141414 !important;
+    box-shadow: none !important;
+    border-radius: 12px !important;
+  }
+}
