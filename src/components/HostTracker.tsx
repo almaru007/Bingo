@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Dices, Pause, Play, RotateCcw, Undo2, Volume2 } from 'lucide-react';
 import type { CategoryColumn, NumberedTrack, Track } from '../types';
 import { getNumberedTracks } from '../utils/categorize';
@@ -24,6 +24,7 @@ export const HostTracker: React.FC<HostTrackerProps> = ({
   playingPreviewId,
   onTogglePreview,
 }) => {
+  const [mobileColFilter, setMobileColFilter] = useState<number | 'all'>('all');
   const numbered = getNumberedTracks(columns);
   const calledSet = new Set(calledNumbers);
   const lastNumber = calledNumbers[calledNumbers.length - 1];
@@ -110,7 +111,7 @@ export const HostTracker: React.FC<HostTrackerProps> = ({
             onClick={onCallRandom}
             disabled={calledNumbers.length >= numbered.length}
             title="Shortcut: Right Arrow (→) or Media Next key"
-            className="studio-pill-shadow inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition hover:opacity-90 disabled:opacity-40"
+            className="studio-pill-shadow inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold transition hover:opacity-90 disabled:opacity-40 sm:w-auto sm:py-2.5"
             style={{
               backgroundColor: 'var(--accent)',
               color: 'var(--accent-contrast)',
@@ -192,16 +193,66 @@ export const HostTracker: React.FC<HostTrackerProps> = ({
         )}
       </div>
 
+      {/* Mobile Category Filter Pills */}
+      <div className="flex gap-1.5 overflow-x-auto pb-1 xl:hidden">
+        <button
+          type="button"
+          onClick={() => setMobileColFilter('all')}
+          className="shrink-0 rounded-full border px-3 py-1.5 text-xs font-bold transition"
+          style={
+            mobileColFilter === 'all'
+              ? {
+                  backgroundColor: 'var(--accent)',
+                  color: 'var(--accent-contrast)',
+                  borderColor: 'var(--accent)',
+                }
+              : {
+                  backgroundColor: 'var(--bg-surface)',
+                  color: 'var(--text-secondary)',
+                  borderColor: 'var(--border-color)',
+                }
+          }
+        >
+          All ({numbered.length})
+        </button>
+        {columns.map((col, idx) => (
+          <button
+            key={col.id}
+            type="button"
+            onClick={() => setMobileColFilter(idx)}
+            className={`cat-accent-${idx} shrink-0 rounded-full border px-3 py-1.5 text-xs font-bold transition`}
+            style={
+              mobileColFilter === idx
+                ? {
+                    backgroundColor: 'var(--cat-color)',
+                    color: 'var(--cat-contrast)',
+                    borderColor: 'var(--cat-color)',
+                  }
+                : {
+                    backgroundColor: 'var(--bg-surface)',
+                    color: 'var(--text-secondary)',
+                    borderColor: 'var(--border-color)',
+                  }
+            }
+          >
+            {col.name}
+          </button>
+        ))}
+      </div>
+
       {/* 60-Number Master Grid */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
         {columns.map((col, colIdx) => {
           const colTracks = numbered.filter((t) => t.categoryIndex === colIdx);
           const colCalledCount = colTracks.filter((t) => calledSet.has(t.number)).length;
+          const hiddenOnMobile = mobileColFilter !== 'all' && mobileColFilter !== colIdx;
 
           return (
             <div
               key={col.id}
-              className={`studio-card cat-accent-${colIdx} overflow-hidden`}
+              className={`studio-card cat-accent-${colIdx} overflow-hidden ${
+                hiddenOnMobile ? 'hidden xl:block' : ''
+              }`}
             >
               <div className="h-1.5 w-full" style={{ backgroundColor: 'var(--cat-color)' }} />
               <div
@@ -228,7 +279,7 @@ export const HostTracker: React.FC<HostTrackerProps> = ({
                   return (
                     <div
                       key={track.id}
-                      className="flex items-center gap-2 rounded-xl border p-2 text-xs transition"
+                      className="flex items-center gap-2.5 rounded-xl border p-2.5 text-xs transition sm:gap-2 sm:p-2"
                       style={
                         isCalled
                           ? {
@@ -244,10 +295,10 @@ export const HostTracker: React.FC<HostTrackerProps> = ({
                       <button
                         type="button"
                         onClick={() => onToggleCall(track.number)}
-                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                        className="flex min-w-0 flex-1 items-center gap-2.5 text-left sm:gap-2"
                       >
                         <span
-                          className="font-mono-num inline-flex h-6 w-7 shrink-0 items-center justify-center rounded-md text-xs font-bold transition"
+                          className="font-mono-num inline-flex h-7 w-8 shrink-0 items-center justify-center rounded-md text-xs font-bold transition sm:h-6 sm:w-7"
                           style={
                             isCalled
                               ? {

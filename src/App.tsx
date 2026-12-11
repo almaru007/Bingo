@@ -3,7 +3,6 @@ import { Disc3, Grid3X3, ListMusic, Palette, Radio } from 'lucide-react';
 import { BingoCards } from './components/BingoCards';
 import { ChristmasBackdrop } from './components/ChristmasBackdrop';
 import { HostTracker } from './components/HostTracker';
-import { NinetiesBackdrop } from './components/NinetiesBackdrop';
 import { PlayerView } from './components/PlayerView';
 import { PlaylistSetup } from './components/PlaylistSetup';
 import { Ps2Backdrop } from './components/Ps2Backdrop';
@@ -23,7 +22,7 @@ type Theme = 'vinyl' | '90s' | 'pro' | 'xmas';
 
 const THEMES: { id: Theme; label: string; dot: string }[] = [
   { id: 'vinyl', label: 'Vinyl', dot: '#1ed760' },
-  { id: '90s', label: '90s', dot: '#ffd400' },
+  { id: '90s', label: '90s', dot: '#5b47fb' },
   { id: 'pro', label: 'Titanium', dot: '#d4d4d8' },
   { id: 'xmas', label: 'Xmas', dot: '#dc2626' },
 ];
@@ -272,7 +271,6 @@ export function App() {
   return (
     <div className="relative min-h-screen">
       {theme === 'pro' && <Ps2Backdrop />}
-      {theme === '90s' && <NinetiesBackdrop />}
       {theme === 'xmas' && <ChristmasBackdrop />}
       {/* Editorial Masthead */}
       <header
@@ -331,8 +329,8 @@ export function App() {
                 >
                   {[
                     { id: 'setup' as const, label: '01. Categories', icon: ListMusic },
-                    { id: 'tracker' as const, label: '02. Caller Board', icon: Radio },
-                    { id: 'cards' as const, label: '03. Bingo Cards', icon: Grid3X3 },
+                    { id: 'cards' as const, label: '02. Bingo Cards', icon: Grid3X3 },
+                    { id: 'tracker' as const, label: '03. Caller Board', icon: Radio },
                   ].map(({ id, label, icon: Icon }) => {
                     const active = activeTab === id;
                     return (

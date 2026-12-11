@@ -60,6 +60,7 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
 }) => {
   const [showManual, setShowManual] = useState(false);
   const [manualText, setManualText] = useState('');
+  const [mobileColFilter, setMobileColFilter] = useState<number | 'all'>('all');
   const [dragInfo, setDragInfo] = useState<{ colIdx: number; trackIdx: number } | null>(null);
 
   const totalAssigned = columns.reduce((acc, c) => acc + c.tracks.length, 0);
@@ -306,10 +307,58 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
 
       {/* 5-Column Category Grid */}
       {totalAssigned > 0 ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
+        <>
+          <div className="flex gap-1.5 overflow-x-auto pb-1 xl:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileColFilter('all')}
+              className="shrink-0 rounded-full border px-3 py-1.5 text-xs font-bold transition"
+              style={
+                mobileColFilter === 'all'
+                  ? {
+                      backgroundColor: 'var(--accent)',
+                      color: 'var(--accent-contrast)',
+                      borderColor: 'var(--accent)',
+                    }
+                  : {
+                      backgroundColor: 'var(--bg-surface)',
+                      color: 'var(--text-secondary)',
+                      borderColor: 'var(--border-color)',
+                    }
+              }
+            >
+              All ({totalAssigned})
+            </button>
+            {columns.map((col, idx) => (
+              <button
+                key={col.id}
+                type="button"
+                onClick={() => setMobileColFilter(idx)}
+                className={`cat-accent-${idx} shrink-0 rounded-full border px-3 py-1.5 text-xs font-bold transition`}
+                style={
+                  mobileColFilter === idx
+                    ? {
+                        backgroundColor: 'var(--cat-color)',
+                        color: 'var(--cat-contrast)',
+                        borderColor: 'var(--cat-color)',
+                      }
+                    : {
+                        backgroundColor: 'var(--bg-surface)',
+                        color: 'var(--text-secondary)',
+                        borderColor: 'var(--border-color)',
+                      }
+                }
+              >
+                {col.name}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
           {columns.map((col, colIdx) => {
             const startNum = colStartNumbers[colIdx];
             const endNum = startNum + col.tracks.length - 1;
+            const hiddenOnMobile = mobileColFilter !== 'all' && mobileColFilter !== colIdx;
 
             return (
               <div
@@ -321,7 +370,9 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
                   }
                   setDragInfo(null);
                 }}
-                className={`studio-card cat-accent-${colIdx} flex flex-col overflow-hidden`}
+                className={`studio-card cat-accent-${colIdx} flex flex-col overflow-hidden ${
+                  hiddenOnMobile ? 'hidden xl:flex' : ''
+                }`}
               >
                 {/* Top Color Accent Rule */}
                 <div className="h-1.5 w-full" style={{ backgroundColor: 'var(--cat-color)' }} />
@@ -447,6 +498,7 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
             );
           })}
         </div>
+        </>
       ) : (
         <div
           className="studio-card flex flex-col items-center justify-center border-dashed py-16 text-center"
