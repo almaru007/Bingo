@@ -248,7 +248,7 @@ export function App() {
       }
 
       if (e.key === 'ArrowRight' || e.key === 'MediaTrackNext') {
-        if (columns.length === 0) return;
+        if (playerSession || activeTab === 'cards' || columns.length === 0) return;
         e.preventDefault();
         handleCallRandom();
       }

@@ -1,7 +1,22 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Award, Check, Link2, Printer, RefreshCw, Sparkles, Star } from 'lucide-react';
-import type { BingoCard, CategoryColumn } from '../types';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Award,
+  Check,
+  Eye,
+  EyeOff,
+  Headphones,
+  Link2,
+  Pause,
+  Play,
+  Printer,
+  RefreshCw,
+  SkipForward,
+  Sparkles,
+  Star,
+} from 'lucide-react';
+import type { BingoCard, CategoryColumn, NumberedTrack } from '../types';
 import { generateBingoCard, generateBingoDeck, hasBingoWin } from '../utils/bingo';
+import { getNumberedTracks, shuffleArray } from '../utils/categorize';
 import { buildPlayerShareUrl } from '../utils/shareLink';
 
 interface BingoCardsProps {
@@ -11,12 +26,31 @@ interface BingoCardsProps {
 }
 
 export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, theme }) => {
-  const [mode, setMode] = useState<'interactive' | 'print'>('interactive');
+  const [mode, setMode] = useState<'interactive' | 'solo' | 'print'>('interactive');
   const [includeFree, setIncludeFree] = useState(true);
   const [showNumbers, setShowNumbers] = useState(true);
   const [showSongTitles, setShowSongTitles] = useState(true);
   const [deckCount, setDeckCount] = useState(8);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  // Solo mode state (all self-contained on the bingo card page)
+  const numberedTracks = useMemo(() => getNumberedTracks(columns), [columns]);
+  const playableQueueSource = useMemo(() => {
+    const withPreview = numberedTracks.filter((t) => Boolean(t.previewUrl));
+    return withPreview.length > 0 ? withPreview : numberedTracks;
+  }, [numberedTracks]);
+  const [soloQueue, setSoloQueue] = useState<NumberedTrack[]>([]);
+  const [soloIndex, setSoloIndex] = useState<number>(-1);
+  const [soloPlaying, setSoloPlaying] = useState(false);
+  const [autoPlayNext, setAutoPlayNext] = useState(true);
+  const [revealNowPlaying, setRevealNowPlaying] = useState(true);
+  const soloAudioRef = useRef<HTMLAudioElement | null>(null);
+  const autoPlayNextRef = useRef(autoPlayNext);
+  autoPlayNextRef.current = autoPlayNext;
+  const soloQueueRef = useRef(soloQueue);
+  soloQueueRef.current = soloQueue;
+  const soloIndexRef = useRef(soloIndex);
+  soloIndexRef.current = soloIndex;
 
   const [interactiveCard, setInteractiveCard] = useState<BingoCard>(() =>
     generateBingoCard(columns, 1, includeFree)
@@ -31,6 +65,145 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
   );
 
   const totalSongs = columns.reduce((sum, c) => sum + c.tracks.length, 0);
+
+  const stopSoloAudio = () => {
+    if (soloAudioRef.current) {
+      soloAudioRef.current.pause();
+      soloAudioRef.current.onended = null;
+      soloAudioRef.current = null;
+    }
+    setSoloPlaying(false);
+  };
+
+  const playSoloTrackAt = (queue: NumberedTrack[], idx: number) => {
+    if (soloAudioRef.current) {
+      soloAudioRef.current.pause();
+      soloAudioRef.current.onended = null;
+      soloAudioRef.current = null;
+    }
+    const track = queue[idx];
+    if (!track) {
+      setSoloPlaying(false);
+      return;
+    }
+    setSoloIndex(idx);
+    if (!track.previewUrl) {
+      setSoloPlaying(false);
+      return;
+    }
+    const audio = new Audio(track.previewUrl);
+    audio.onended = () => {
+      if (autoPlayNextRef.current && idx + 1 < soloQueueRef.current.length) {
+        playSoloTrackAt(soloQueueRef.current, idx + 1);
+      } else {
+        setSoloPlaying(false);
+      }
+    };
+    audio
+      .play()
+      .then(() => setSoloPlaying(true))
+      .catch(() => setSoloPlaying(false));
+    soloAudioRef.current = audio;
+  };
+
+  const handleSoloPlayPause = () => {
+    let queue = soloQueue;
+    if (queue.length === 0) {
+      queue = shuffleArray(playableQueueSource);
+      setSoloQueue(queue);
+    }
+    if (soloIndex < 0) {
+      playSoloTrackAt(queue, 0);
+      return;
+    }
+    if (soloPlaying) {
+      soloAudioRef.current?.pause();
+      setSoloPlaying(false);
+    } else if (soloAudioRef.current) {
+      soloAudioRef.current
+        .play()
+        .then(() => setSoloPlaying(true))
+        .catch(() => setSoloPlaying(false));
+    } else {
+      playSoloTrackAt(queue, soloIndex);
+    }
+  };
+
+  const handleSoloNext = () => {
+    let queue = soloQueue;
+    if (queue.length === 0) {
+      queue = shuffleArray(playableQueueSource);
+      setSoloQueue(queue);
+      playSoloTrackAt(queue, 0);
+      return;
+    }
+    const nextIdx = soloIndex + 1;
+    if (nextIdx >= queue.length) {
+      stopSoloAudio();
+      return;
+    }
+    playSoloTrackAt(queue, nextIdx);
+  };
+
+  const handleSoloReset = () => {
+    stopSoloAudio();
+    const freshQueue = shuffleArray(playableQueueSource);
+    setSoloQueue(freshQueue);
+    setSoloIndex(-1);
+    setInteractiveCard(generateBingoCard(columns, interactiveCard.cardNumber + 1, includeFree));
+    setMarked(
+      Array.from({ length: 5 }, (_, r) =>
+        Array.from({ length: 5 }, (__, c) => includeFree && r === 2 && c === 2)
+      )
+    );
+  };
+
+  // Stop solo audio if leaving solo mode or unmounting
+  useEffect(() => {
+    if (mode !== 'solo') {
+      stopSoloAudio();
+    }
+  }, [mode]);
+
+  useEffect(() => {
+    return () => {
+      if (soloAudioRef.current) {
+        soloAudioRef.current.pause();
+      }
+    };
+  }, []);
+
+  // Reset solo queue when playlist changes
+  useEffect(() => {
+    stopSoloAudio();
+    setSoloQueue(shuffleArray(playableQueueSource));
+    setSoloIndex(-1);
+  }, [playableQueueSource]);
+
+  // Allow Right Arrow / Media Next key to skip to next song in Solo Mode
+  useEffect(() => {
+    if (mode !== 'solo') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === 'ArrowRight' || e.key === 'MediaTrackNext') {
+        e.preventDefault();
+        handleSoloNext();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  const currentSoloTrack = soloIndex >= 0 ? soloQueue[soloIndex] : undefined;
 
   useEffect(() => {
     if (totalSongs === 0) return;
@@ -102,26 +275,39 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
           <button
             type="button"
             onClick={() => setMode('interactive')}
-            className="rounded-lg px-3.5 py-1.5 transition"
+            className="rounded-lg px-3 py-1.5 transition sm:px-3.5"
             style={
               mode === 'interactive'
                 ? { backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }
                 : { color: 'var(--text-secondary)' }
             }
           >
-            Interactive Player Card
+            Player Card
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('solo')}
+            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition sm:px-3.5"
+            style={
+              mode === 'solo'
+                ? { backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }
+                : { color: 'var(--text-secondary)' }
+            }
+          >
+            <Headphones className="h-3.5 w-3.5" />
+            Solo Mode
           </button>
           <button
             type="button"
             onClick={() => setMode('print')}
-            className="rounded-lg px-3.5 py-1.5 transition"
+            className="rounded-lg px-3 py-1.5 transition sm:px-3.5"
             style={
               mode === 'print'
                 ? { backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }
                 : { color: 'var(--text-secondary)' }
             }
           >
-            Batch Print Cards
+            Batch Print
           </button>
         </div>
 
@@ -186,6 +372,19 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
               <RefreshCw className="h-3.5 w-3.5" />
               New Card
             </button>
+          ) : mode === 'solo' ? (
+            <button
+              type="button"
+              onClick={handleSoloReset}
+              className="studio-pill-shadow inline-flex items-center gap-1.5 rounded-xl px-4 py-2 font-bold transition hover:opacity-90"
+              style={{
+                backgroundColor: 'var(--accent)',
+                color: 'var(--accent-contrast)',
+              }}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              New Solo Game
+            </button>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               <select
@@ -233,9 +432,161 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
         </div>
       </section>
 
-      {/* Interactive Single Card */}
-      {mode === 'interactive' && (
+      {/* Interactive Single Card & Solo Mode */}
+      {(mode === 'interactive' || mode === 'solo') && (
         <div className="mx-auto max-w-xl space-y-4">
+          {mode === 'solo' && (
+            <section className="studio-card space-y-3.5 p-4 sm:p-5">
+              {/* Now Playing Row */}
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div
+                    className={`font-mono-num flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border text-lg font-extrabold ${
+                      revealNowPlaying && currentSoloTrack
+                        ? `cat-accent-${currentSoloTrack.categoryIndex}`
+                        : ''
+                    }`}
+                    style={
+                      revealNowPlaying && currentSoloTrack
+                        ? {
+                            backgroundColor: 'var(--cat-color)',
+                            color: 'var(--cat-contrast)',
+                            borderColor: 'var(--border-strong)',
+                          }
+                        : {
+                            backgroundColor: 'var(--bg-muted)',
+                            color: 'var(--text-muted)',
+                            borderColor: 'var(--border-color)',
+                          }
+                    }
+                  >
+                    {revealNowPlaying && currentSoloTrack
+                      ? String(currentSoloTrack.number).padStart(2, '0')
+                      : '?'}
+                  </div>
+
+                  <div className="min-w-0">
+                    <p
+                      className="text-[10px] font-bold tracking-widest uppercase"
+                      style={{ color: 'var(--accent)' }}
+                    >
+                      {soloIndex < 0
+                        ? 'Solo Mode Ready'
+                        : `Track ${soloIndex + 1} of ${soloQueue.length}${
+                            soloPlaying ? ' • Playing' : ' • Paused'
+                          }`}
+                    </p>
+                    <p className="font-display truncate text-base font-bold sm:text-lg">
+                      {!currentSoloTrack
+                        ? 'Press Play to start'
+                        : revealNowPlaying
+                        ? currentSoloTrack.title
+                        : 'Mystery Song (hidden)'}
+                    </p>
+                    <p className="truncate text-xs" style={{ color: 'var(--text-secondary)' }}>
+                      {!currentSoloTrack
+                        ? autoPlayNext
+                          ? 'Auto-plays the next song when each clip ends'
+                          : 'Tap Next to advance songs manually'
+                        : revealNowPlaying
+                        ? `${currentSoloTrack.artist} • ${currentSoloTrack.categoryName}`
+                        : 'Listen closely and mark it on your card'}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setRevealNowPlaying((v) => !v)}
+                  title={revealNowPlaying ? 'Hide song & number' : 'Show song & number'}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition"
+                  style={{
+                    backgroundColor: revealNowPlaying ? 'var(--bg-subtle)' : 'var(--accent-soft)',
+                    borderColor: revealNowPlaying ? 'var(--border-color)' : 'var(--accent)',
+                    color: revealNowPlaying ? 'var(--text-primary)' : 'var(--accent)',
+                  }}
+                >
+                  {revealNowPlaying ? (
+                    <>
+                      <EyeOff className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Hide</span>
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Show</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {/* Mobile-Friendly Playback Controls */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleSoloPlayPause}
+                  className="studio-pill-shadow inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold transition hover:opacity-90"
+                  style={{
+                    backgroundColor: 'var(--accent)',
+                    color: 'var(--accent-contrast)',
+                  }}
+                >
+                  {soloPlaying ? (
+                    <>
+                      <Pause className="h-4 w-4" /> Pause
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-4 w-4" /> {soloIndex < 0 ? 'Start Playing' : 'Resume'}
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSoloNext}
+                  disabled={soloQueue.length === 0 || soloIndex + 1 >= soloQueue.length}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold transition hover:opacity-85 disabled:opacity-40"
+                  style={{
+                    backgroundColor: 'var(--bg-subtle)',
+                    borderColor: 'var(--border-color)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <SkipForward className="h-4 w-4" /> Next Song
+                </button>
+              </div>
+
+              {/* Auto-play & Reveal Toggles */}
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs"
+                style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}
+              >
+                <label className="inline-flex cursor-pointer items-center gap-2 font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={autoPlayNext}
+                    onChange={(e) => setAutoPlayNext(e.target.checked)}
+                    className="h-4 w-4 rounded"
+                    style={{ accentColor: 'var(--accent)' }}
+                  />
+                  Auto-play next song
+                </label>
+
+                <label className="inline-flex cursor-pointer items-center gap-2 font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={revealNowPlaying}
+                    onChange={(e) => setRevealNowPlaying(e.target.checked)}
+                    className="h-4 w-4 rounded"
+                    style={{ accentColor: 'var(--accent)' }}
+                  />
+                  Show current song & #
+                </label>
+              </div>
+            </section>
+          )}
+
           {isBingo && (
             <div
               className="daub-stamped studio-pill-shadow flex items-center justify-center gap-2.5 rounded-2xl border px-5 py-3.5 text-center text-base font-extrabold"
