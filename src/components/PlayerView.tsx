@@ -183,32 +183,42 @@ export const PlayerView: React.FC<PlayerViewProps> = ({ session }) => {
                     </div>
                   ) : (
                     <>
-                      {showNumbers && (
-                        <span
-                          className={`font-mono-num relative z-10 font-extrabold ${
-                            showTitles ? 'text-base sm:text-xl' : 'text-lg sm:text-2xl'
-                          }`}
-                        >
-                          {cell.number ?? '—'}
-                        </span>
-                      )}
-                      {((showClues && cell.number && session.clues[cell.number - 1]) ||
-                        (showTitles && cell.number && session.songs[cell.number - 1])) && (
-                        <span
-                          className={`relative z-10 break-words text-center leading-tight ${
-                            showNumbers
-                              ? 'mt-0.5 line-clamp-2 text-[9px] sm:text-[10px]'
-                              : 'line-clamp-4 text-[10px] font-semibold sm:text-xs'
-                          } ${isMarked ? 'opacity-85' : ''}`}
-                          style={!isMarked ? { color: 'var(--text-secondary)' } : undefined}
-                        >
-                          {showClues && cell.number && session.clues[cell.number - 1]
+                      {(() => {
+                        const cellText =
+                          showClues && cell.number && session.clues[cell.number - 1]
                             ? session.clues[cell.number - 1]
-                            : cell.number
+                            : showTitles && cell.number
                             ? session.songs[cell.number - 1] || cell.track?.title || ''
-                            : ''}
-                        </span>
-                      )}
+                            : '';
+                        const hasText = Boolean(cellText);
+                        return (
+                          <>
+                            {showNumbers && (
+                              <span
+                                className={`font-mono-num relative z-10 font-extrabold leading-none ${
+                                  hasText
+                                    ? 'mb-0.5 text-[10px] opacity-70 sm:text-xs'
+                                    : 'text-lg sm:text-2xl'
+                                }`}
+                              >
+                                {cell.number ?? '—'}
+                              </span>
+                            )}
+                            {hasText && (
+                              <span
+                                className={`relative z-10 w-full break-words text-center leading-[1.15] ${
+                                  showNumbers
+                                    ? 'line-clamp-3 text-[8.5px] font-medium sm:text-[10px]'
+                                    : 'line-clamp-4 text-[10px] font-semibold sm:text-xs'
+                                } ${isMarked ? 'opacity-90' : ''}`}
+                                style={!isMarked ? { color: 'var(--text-secondary)' } : undefined}
+                              >
+                                {cellText}
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
                     </>
                   )}
                 </button>

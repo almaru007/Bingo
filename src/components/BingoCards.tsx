@@ -571,7 +571,7 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
                           ? 'Auto-plays the next song when each clip ends'
                           : 'Tap Next to advance songs manually'
                         : revealNowPlaying
-                        ? `${currentSoloTrack.artist} • ${currentSoloTrack.categoryName}`
+                        ? currentSoloTrack.artist
                         : 'Listen closely and mark it on your card'}
                     </p>
                     {revealNowPlaying && showClues && currentSoloTrack?.clue?.trim() && (
@@ -781,27 +781,42 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
                         </div>
                       ) : (
                         <>
-                          {showNumbers && (
-                            <span
-                              className={`font-mono-num relative z-10 font-extrabold ${
-                                showSongTitles ? 'text-base sm:text-xl' : 'text-xl sm:text-2xl'
-                              }`}
-                            >
-                              {cell.number ?? '—'}
-                            </span>
-                          )}
-                          {(showClues && cell.track?.clue) || (showSongTitles && cell.track) ? (
-                            <span
-                              className={`relative z-10 break-words text-center leading-tight ${
-                                showNumbers
-                                  ? 'mt-0.5 line-clamp-2 text-[9px] sm:text-[10px]'
-                                  : 'line-clamp-4 text-[10px] font-semibold sm:text-xs'
-                              } ${isMarked ? 'opacity-85' : ''}`}
-                              style={!isMarked ? { color: 'var(--text-secondary)' } : undefined}
-                            >
-                              {showClues && cell.track?.clue ? cell.track.clue : cell.track?.title}
-                            </span>
-                          ) : null}
+                          {(() => {
+                            const cellText =
+                              showClues && cell.track?.clue
+                                ? cell.track.clue
+                                : showSongTitles && cell.track
+                                ? cell.track.title
+                                : '';
+                            const hasText = Boolean(cellText);
+                            return (
+                              <>
+                                {showNumbers && (
+                                  <span
+                                    className={`font-mono-num relative z-10 font-extrabold leading-none ${
+                                      hasText
+                                        ? 'mb-0.5 text-[10px] opacity-70 sm:text-xs'
+                                        : 'text-xl sm:text-2xl'
+                                    }`}
+                                  >
+                                    {cell.number ?? '—'}
+                                  </span>
+                                )}
+                                {hasText && (
+                                  <span
+                                    className={`relative z-10 w-full break-words text-center leading-[1.15] ${
+                                      showNumbers
+                                        ? 'line-clamp-3 text-[8.5px] font-medium sm:text-[10px]'
+                                        : 'line-clamp-4 text-[10px] font-semibold sm:text-xs'
+                                    } ${isMarked ? 'opacity-90' : ''}`}
+                                    style={!isMarked ? { color: 'var(--text-secondary)' } : undefined}
+                                  >
+                                    {cellText}
+                                  </span>
+                                )}
+                              </>
+                            );
+                          })()}
                         </>
                       )}
                     </button>
@@ -874,26 +889,39 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
                         </span>
                       ) : (
                         <>
-                          {showNumbers && (
-                            <span
-                              className={`font-mono-num font-extrabold ${
-                                showSongTitles ? 'text-sm' : 'text-lg'
-                              }`}
-                            >
-                              {cell.number ?? '—'}
-                            </span>
-                          )}
-                          {(showClues && cell.track?.clue) || (showSongTitles && cell.track) ? (
-                            <span
-                              className={`break-words text-center leading-tight text-neutral-700 ${
-                                showNumbers
-                                  ? 'mt-0.5 line-clamp-2 text-[8px]'
-                                  : 'line-clamp-4 text-[10px] font-semibold'
-                              }`}
-                            >
-                              {showClues && cell.track?.clue ? cell.track.clue : cell.track?.title}
-                            </span>
-                          ) : null}
+                          {(() => {
+                            const cellText =
+                              showClues && cell.track?.clue
+                                ? cell.track.clue
+                                : showSongTitles && cell.track
+                                ? cell.track.title
+                                : '';
+                            const hasText = Boolean(cellText);
+                            return (
+                              <>
+                                {showNumbers && (
+                                  <span
+                                    className={`font-mono-num font-extrabold leading-none ${
+                                      hasText ? 'mb-0.5 text-[9px] opacity-70' : 'text-lg'
+                                    }`}
+                                  >
+                                    {cell.number ?? '—'}
+                                  </span>
+                                )}
+                                {hasText && (
+                                  <span
+                                    className={`w-full break-words text-center leading-[1.15] text-neutral-700 ${
+                                      showNumbers
+                                        ? 'line-clamp-3 text-[8px] font-medium'
+                                        : 'line-clamp-4 text-[10px] font-semibold'
+                                    }`}
+                                  >
+                                    {cellText}
+                                  </span>
+                                )}
+                              </>
+                            );
+                          })()}
                         </>
                       )}
                     </div>
