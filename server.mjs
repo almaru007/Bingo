@@ -225,27 +225,45 @@ app.post('/api/clues', async (req, res) => {
   ].join('\n');
 
   try {
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(
-        apiKey
-      )}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: instruction }] }],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            temperature: 0.2,
-          },
-        }),
-      }
-    );
+    const models = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.0-flash'];
+    let geminiRes = null;
+    let lastErrText = '';
+    let lastStatus = 502;
 
-    if (!geminiRes.ok) {
-      const errText = await geminiRes.text();
+    for (const model of models) {
+      geminiRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+          apiKey
+        )}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: instruction }] }],
+            generationConfig: {
+              responseMimeType: 'application/json',
+              temperature: 0.2,
+            },
+          }),
+        }
+      );
+
+      if (geminiRes.ok) {
+        break;
+      }
+
+      lastStatus = geminiRes.status;
+      lastErrText = await geminiRes.text();
+      // Retry on next model if temporarily overloaded (503/429) or model unavailable (404)
+      if (![404, 429, 503].includes(lastStatus)) {
+        break;
+      }
+      geminiRes = null;
+    }
+
+    if (!geminiRes || !geminiRes.ok) {
       return res.status(502).json({
-        error: `Gemini API request failed (${geminiRes.status}). ${errText.slice(0, 180)}`,
+        error: `Gemini API request failed (${lastStatus}). ${lastErrText.slice(0, 180)}`,
       });
     }
 
