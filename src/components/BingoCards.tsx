@@ -6,6 +6,7 @@ import {
   EyeOff,
   Headphones,
   Link2,
+  Menu,
   Pause,
   Play,
   Printer,
@@ -13,6 +14,7 @@ import {
   SkipForward,
   Sparkles,
   Star,
+  X,
 } from 'lucide-react';
 import type { BingoCard, CategoryColumn, NumberedTrack } from '../types';
 import { generateBingoCard, generateBingoDeck, hasBingoWin } from '../utils/bingo';
@@ -32,6 +34,7 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
   const [showSongTitles, setShowSongTitles] = useState(true);
   const [deckCount, setDeckCount] = useState(8);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Solo mode state (all self-contained on the bingo card page)
   const numberedTracks = useMemo(() => getNumberedTracks(columns), [columns]);
@@ -227,11 +230,16 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
   }
 
   const toggleCell = (r: number, c: number) => {
+    const wasMarked = marked[r][c];
+    const cell = interactiveCard.grid[r][c];
     setMarked((prev) =>
       prev.map((row, rIdx) =>
         row.map((val, cIdx) => (rIdx === r && cIdx === c ? !val : val))
       )
     );
+    if (mode === 'solo' && autoPlayNext && !wasMarked && !cell?.isFree) {
+      handleSoloNext();
+    }
   };
 
   const regenerateInteractive = () => {
@@ -263,8 +271,39 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
 
   return (
     <div className="space-y-6">
-      {/* Controls */}
-      <section className="no-print studio-card flex flex-wrap items-center justify-between gap-4 p-4 sm:px-5">
+      {/* Controls (collapsible hamburger drawer on mobile) */}
+      <section className="no-print studio-card p-3 sm:px-5 sm:py-4">
+        {/* Mobile compact hamburger bar */}
+        <div className="flex items-center justify-between sm:hidden">
+          <span className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>
+            {mode === 'interactive'
+              ? 'Player Card'
+              : mode === 'solo'
+              ? 'Solo Mode'
+              : 'Batch Print'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-label="Toggle card options"
+            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition"
+            style={{
+              backgroundColor: 'var(--bg-subtle)',
+              borderColor: 'var(--border-color)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            {mobileMenuOpen ? 'Close' : 'Options'}
+          </button>
+        </div>
+
+        <div
+          className={`${
+            mobileMenuOpen ? 'mt-3 flex border-t pt-3' : 'hidden'
+          } flex-col gap-3 sm:mt-0 sm:flex sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:border-t-0 sm:pt-0`}
+          style={{ borderColor: 'var(--border-color)' }}
+        >
         <div
           className="inline-flex rounded-xl border p-1 text-xs font-bold"
           style={{
@@ -429,6 +468,7 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
               </button>
             </div>
           )}
+        </div>
         </div>
       </section>
 
@@ -601,9 +641,9 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
             </div>
           )}
 
-          <div className="studio-card overflow-hidden p-5 sm:p-6">
+          <div className="studio-card overflow-hidden p-3.5 sm:p-6">
             <div
-              className="mb-5 flex items-end justify-between border-b pb-4"
+              className="mb-3 flex items-end justify-between border-b pb-2.5 sm:mb-5 sm:pb-4"
               style={{ borderColor: 'var(--border-color)' }}
             >
               <div>

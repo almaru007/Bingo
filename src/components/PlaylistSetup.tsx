@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ArrowRightLeft,
+  Bookmark,
   Disc3,
   GripVertical,
   Loader2,
@@ -9,9 +10,10 @@ import {
   Play,
   Shuffle,
   Sparkles,
+  Trash2,
   Upload,
 } from 'lucide-react';
-import type { CategoryColumn, Track } from '../types';
+import type { CategoryColumn, SavedPlaylist, Track } from '../types';
 import { SONGS_PER_CATEGORY } from '../utils/categorize';
 
 interface PlaylistSetupProps {
@@ -25,6 +27,8 @@ interface PlaylistSetupProps {
   columns: CategoryColumn[];
   loading: boolean;
   error: string | null;
+  savedPlaylists: SavedPlaylist[];
+  onRemoveSavedPlaylist: (id: string) => void;
   onFetchPlaylist: (urlOverride?: string) => void;
   onImportManual: (text: string) => void;
   onRecategorize: () => void;
@@ -35,8 +39,28 @@ interface PlaylistSetupProps {
   onTogglePreview: (track: Track) => void;
 }
 
-const EXAMPLE_URL =
-  'https://open.spotify.com/playlist/49XoAoNA0ISh1JbRjDp0vA?si=2a5030a1976c49ba';
+const PRESET_PLAYLISTS: { label: string; url: string }[] = [
+  {
+    label: "All Out 80's",
+    url: 'https://open.spotify.com/playlist/37i9dQZF1DX4UtSsGT1Sbe?si=67021bd378b54f77',
+  },
+  {
+    label: "90's",
+    url: 'https://open.spotify.com/playlist/37i9dQZF1DXbTxeAdrVG2l?si=842d8d6d4db146ee',
+  },
+  {
+    label: "00's",
+    url: 'https://open.spotify.com/playlist/37i9dQZF1DX4o1oenSJRJd?si=1fc523e3e03648e9',
+  },
+  {
+    label: 'Movies',
+    url: 'https://open.spotify.com/playlist/49XoAoNA0ISh1JbRjDp0vA?si=ae0ee52ae80a4d4d',
+  },
+  {
+    label: 'Christmas',
+    url: 'https://open.spotify.com/playlist/4XESnLs7GoiJZwJkMm4NN7?si=6db157f64f6a4846',
+  },
+];
 
 export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
   playlistUrl,
@@ -49,6 +73,8 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
   columns,
   loading,
   error,
+  savedPlaylists,
+  onRemoveSavedPlaylist,
   onFetchPlaylist,
   onImportManual,
   onRecategorize,
@@ -116,21 +142,6 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                setPlaylistUrl(EXAMPLE_URL);
-                onFetchPlaylist(EXAMPLE_URL);
-              }}
-              className="rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition hover:opacity-80"
-              style={{
-                backgroundColor: 'var(--bg-subtle)',
-                borderColor: 'var(--border-color)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              Load Example Playlist
-            </button>
-            <button
-              type="button"
               onClick={() => setShowManual((v) => !v)}
               className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition hover:opacity-80"
               style={{
@@ -144,6 +155,87 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Built-in Preset Playlists */}
+        <div className="mt-4 space-y-2 border-t pt-3.5" style={{ borderColor: 'var(--border-color)' }}>
+          <p
+            className="text-[10px] font-bold tracking-wider uppercase"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            Quick-Load Playlists
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {PRESET_PLAYLISTS.map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                disabled={loading}
+                onClick={() => {
+                  setPlaylistUrl(preset.url);
+                  onFetchPlaylist(preset.url);
+                }}
+                className="rounded-xl border px-3 py-1.5 text-xs font-semibold transition hover:opacity-85 disabled:opacity-50"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  borderColor: 'var(--border-color)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* User's Saved Playlists */}
+        {savedPlaylists.length > 0 && (
+          <div className="mt-3 space-y-2 border-t pt-3" style={{ borderColor: 'var(--border-color)' }}>
+            <p
+              className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-wider uppercase"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <Bookmark className="h-3 w-3" />
+              Your Saved Playlists
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {savedPlaylists.map((saved) => (
+                <div
+                  key={saved.id}
+                  className="inline-flex items-center overflow-hidden rounded-xl border text-xs font-semibold"
+                  style={{
+                    backgroundColor: 'var(--bg-subtle)',
+                    borderColor: 'var(--border-color)',
+                  }}
+                >
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => {
+                      setPlaylistUrl(saved.url);
+                      onFetchPlaylist(saved.url);
+                    }}
+                    className="px-3 py-1.5 transition hover:opacity-80 disabled:opacity-50"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    {saved.name}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveSavedPlaylist(saved.id)}
+                    title={`Remove ${saved.name}`}
+                    className="border-l px-2 py-1.5 transition hover:opacity-80"
+                    style={{
+                      borderColor: 'var(--border-color)',
+                      color: 'var(--text-muted)',
+                    }}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {error && (
           <div
@@ -512,9 +604,9 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
           </div>
           <h3 className="font-display text-xl font-bold">Ready for your playlist</h3>
           <p className="mt-1.5 max-w-md text-sm" style={{ color: 'var(--text-secondary)' }}>
-            Paste any public Spotify playlist URL above, or click{' '}
+            Paste any public Spotify playlist URL above, or pick one of the{' '}
             <span className="font-semibold" style={{ color: 'var(--accent)' }}>
-              Load Example Playlist
+              Quick-Load Playlists
             </span>{' '}
             to auto-build your 5×12 Music Bingo board.
           </p>

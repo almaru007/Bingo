@@ -31,6 +31,13 @@ export interface PlaylistResponse {
   source: 'spotify-api' | 'spotify-embed' | 'manual';
 }
 
+export interface SavedPlaylist {
+  id: string;
+  name: string;
+  url: string;
+  trackCount?: number;
+}
+
 export interface BingoCell {
   number: number | null; // null when FREE space
   isFree?: boolean;

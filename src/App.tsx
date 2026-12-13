@@ -6,7 +6,7 @@ import { HostTracker } from './components/HostTracker';
 import { PlayerView } from './components/PlayerView';
 import { PlaylistSetup } from './components/PlaylistSetup';
 import { Ps2Backdrop } from './components/Ps2Backdrop';
-import type { CategoryColumn, PlaylistResponse, Track } from './types';
+import type { CategoryColumn, PlaylistResponse, SavedPlaylist, Track } from './types';
 import { parsePlayerSessionFromUrl } from './utils/shareLink';
 import {
   autoCategorizeTracks,
@@ -28,6 +28,17 @@ const THEMES: { id: Theme; label: string; dot: string }[] = [
 ];
 
 const HOST_STORAGE_KEY = 'music-bingo-host-v1';
+const SAVED_PLAYLISTS_KEY = 'music-bingo-saved-playlists-v1';
+
+function loadSavedPlaylists(): SavedPlaylist[] {
+  try {
+    const raw = localStorage.getItem(SAVED_PLAYLISTS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 interface StoredHostState {
   playlistUrl: string;
@@ -55,6 +66,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<Tab>('setup');
   const [playlistUrl, setPlaylistUrl] = useState(savedHost.playlistUrl ?? '');
   const [playlistName, setPlaylistName] = useState(savedHost.playlistName ?? 'My Music Bingo');
+  const [savedPlaylists, setSavedPlaylists] = useState<SavedPlaylist[]>(() => loadSavedPlaylists());
   const [allTracks, setAllTracks] = useState<Track[]>(savedHost.allTracks ?? []);
   const [skippedUnplayable, setSkippedUnplayable] = useState<number>(
     savedHost.skippedUnplayable ?? 0
@@ -120,6 +132,39 @@ export function App() {
     }
   };
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(SAVED_PLAYLISTS_KEY, JSON.stringify(savedPlaylists));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [savedPlaylists]);
+
+  const handleRemoveSavedPlaylist = (id: string) => {
+    setSavedPlaylists((prev) => prev.filter((p) => p.id !== id));
+  };
+
+  const syncPlaylistToUrl = (playlistId: string) => {
+    if (playerSession) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('play');
+    url.searchParams.set('playlist', playlistId);
+    window.history.replaceState({}, '', url.toString());
+  };
+
+  // If someone opens the home page URL with ?playlist=<id>, auto-load it
+  useEffect(() => {
+    if (playerSession) return;
+    const params = new URLSearchParams(window.location.search);
+    const sharedPlaylistId = params.get('playlist');
+    if (sharedPlaylistId) {
+      const targetUrl = `https://open.spotify.com/playlist/${sharedPlaylistId}`;
+      setPlaylistUrl(targetUrl);
+      handleFetchPlaylist(targetUrl);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleFetchPlaylist = async (urlOverride?: string) => {
     const target = (urlOverride ?? playlistUrl).trim();
     if (!target) {
@@ -136,10 +181,22 @@ export function App() {
         throw new Error(data.error || 'Failed to fetch playlist.');
       }
 
-      setPlaylistName(data.name || 'Spotify Playlist');
+      const name = data.name || 'Spotify Playlist';
+      const canonicalUrl = `https://open.spotify.com/playlist/${data.id}`;
+      setPlaylistName(name);
+      setPlaylistUrl(canonicalUrl);
       setAllTracks(data.tracks);
       setSkippedUnplayable(data.skippedUnplayable ?? 0);
       applyTracks(data.tracks, selectionMode);
+      syncPlaylistToUrl(data.id);
+
+      setSavedPlaylists((prev) => {
+        const filtered = prev.filter((p) => p.id !== data.id);
+        return [{ id: data.id, name, url: canonicalUrl, trackCount: data.tracks.length }, ...filtered].slice(
+          0,
+          12
+        );
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load playlist.');
     } finally {
@@ -431,6 +488,8 @@ export function App() {
             columns={columns}
             loading={loading}
             error={error}
+            savedPlaylists={savedPlaylists}
+            onRemoveSavedPlaylist={handleRemoveSavedPlaylist}
             onFetchPlaylist={handleFetchPlaylist}
             onImportManual={handleImportManual}
             onRecategorize={handleRecategorize}
