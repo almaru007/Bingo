@@ -79,6 +79,17 @@ export const HostTracker: React.FC<HostTrackerProps> = ({
                 ? lastTrack.artist
                 : `${calledNumbers.length} of ${numbered.length} songs called`}
             </p>
+            {lastTrack?.clue?.trim() && (
+              <p
+                className="mt-1.5 inline-flex items-center rounded-md px-2.5 py-0.5 text-xs font-bold"
+                style={{
+                  backgroundColor: 'var(--accent-soft)',
+                  color: 'var(--accent)',
+                }}
+              >
+                Clue: {lastTrack.clue}
+              </p>
+            )}
           </div>
         </div>
 
@@ -325,6 +336,7 @@ export const HostTracker: React.FC<HostTrackerProps> = ({
                             style={{ color: 'var(--text-secondary)' }}
                           >
                             {track.artist}
+                            {track.clue?.trim() ? ` • Clue: ${track.clue}` : ''}
                           </p>
                         </div>
                       </button>
