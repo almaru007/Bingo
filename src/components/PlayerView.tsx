@@ -147,8 +147,8 @@ export const PlayerView: React.FC<PlayerViewProps> = ({ session }) => {
                   type="button"
                   onClick={() => toggleCell(rIdx, cIdx)}
                   className={`cat-accent-${cIdx} relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-xl border p-1 transition hover:scale-[1.02] active:scale-[0.97]`}
-                  style={
-                    cell.isFree
+                  style={{
+                    ...(cell.isFree
                       ? {
                           backgroundColor: 'var(--accent-soft)',
                           borderColor: 'var(--accent)',
@@ -164,8 +164,14 @@ export const PlayerView: React.FC<PlayerViewProps> = ({ session }) => {
                           backgroundColor: 'var(--bg-subtle)',
                           borderColor: 'var(--border-color)',
                           color: 'var(--text-primary)',
-                        }
-                  }
+                        }),
+                    ...(rIdx === 0
+                      ? { borderTopWidth: '3px', borderTopColor: 'var(--cat-color)' }
+                      : {}),
+                    ...(rIdx === 4
+                      ? { borderBottomWidth: '3px', borderBottomColor: 'var(--cat-color)' }
+                      : {}),
+                  }}
                 >
                   {cell.isFree ? (
                     <div className="flex flex-col items-center gap-0.5">

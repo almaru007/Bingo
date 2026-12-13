@@ -706,8 +706,8 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
                       type="button"
                       onClick={() => toggleCell(rIdx, cIdx)}
                       className={`cat-accent-${cIdx} relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-xl border p-1.5 transition hover:scale-[1.02] active:scale-[0.98]`}
-                      style={
-                        cell.isFree
+                      style={{
+                        ...(cell.isFree
                           ? {
                               backgroundColor: 'var(--accent-soft)',
                               borderColor: 'var(--accent)',
@@ -723,8 +723,14 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
                               backgroundColor: 'var(--bg-subtle)',
                               borderColor: 'var(--border-color)',
                               color: 'var(--text-primary)',
-                            }
-                      }
+                            }),
+                        ...(rIdx === 0
+                          ? { borderTopWidth: '3px', borderTopColor: 'var(--cat-color)' }
+                          : {}),
+                        ...(rIdx === 4
+                          ? { borderBottomWidth: '3px', borderBottomColor: 'var(--cat-color)' }
+                          : {}),
+                      }}
                     >
                       {cell.isFree ? (
                         <div className="flex flex-col items-center gap-0.5">
@@ -808,11 +814,19 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
                   row.map((cell, cIdx) => (
                     <div
                       key={`${rIdx}-${cIdx}`}
-                      className={`flex aspect-square flex-col items-center justify-center rounded border p-1 ${
+                      className={`cat-accent-${cIdx} flex aspect-square flex-col items-center justify-center rounded border p-1 ${
                         cell.isFree
                           ? 'border-neutral-900 bg-amber-100 font-black text-neutral-900'
                           : 'border-neutral-300 bg-neutral-50 text-neutral-900'
                       }`}
+                      style={{
+                        ...(rIdx === 0
+                          ? { borderTopWidth: '3px', borderTopColor: 'var(--cat-color)' }
+                          : {}),
+                        ...(rIdx === 4
+                          ? { borderBottomWidth: '3px', borderBottomColor: 'var(--cat-color)' }
+                          : {}),
+                      }}
                     >
                       {cell.isFree ? (
                         <span className="text-[11px] font-black tracking-wider uppercase">
