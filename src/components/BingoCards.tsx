@@ -6,6 +6,7 @@ import {
   EyeOff,
   Headphones,
   Link2,
+  Loader2,
   Menu,
   Pause,
   Play,
@@ -14,12 +15,14 @@ import {
   SkipForward,
   Sparkles,
   Star,
+  Users,
   X,
 } from 'lucide-react';
 import type { BingoCard, CategoryColumn, NumberedTrack } from '../types';
 import { generateBingoCard, generateBingoDeck, hasBingoWin } from '../utils/bingo';
 import { getNumberedTracks, shuffleArray } from '../utils/categorize';
 import { buildPlayerShareUrl } from '../utils/shareLink';
+import { DuelView } from './DuelView';
 
 interface BingoCardsProps {
   columns: CategoryColumn[];
@@ -28,7 +31,17 @@ interface BingoCardsProps {
 }
 
 export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, theme }) => {
-  const [mode, setMode] = useState<'interactive' | 'solo' | 'print'>('interactive');
+  const [mode, setMode] = useState<'duel' | 'solo' | 'print'>('duel');
+  const [hostNickname, setHostNickname] = useState(() => {
+    try {
+      return localStorage.getItem('music-bingo-duel-name') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [duelRoom, setDuelRoom] = useState<{ code: string; hostSecret: string } | null>(null);
+  const [creatingDuel, setCreatingDuel] = useState(false);
+  const [duelError, setDuelError] = useState<string | null>(null);
   const [includeFree, setIncludeFree] = useState(true);
   const [showNumbers, setShowNumbers] = useState(true);
   const [showSongTitles, setShowSongTitles] = useState(true);
@@ -287,6 +300,41 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
     }
   };
 
+  const handleCreateDuel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = hostNickname.trim().slice(0, 24) || 'Host';
+    try {
+      localStorage.setItem('music-bingo-duel-name', cleanName);
+    } catch {
+      // Ignore
+    }
+    setCreatingDuel(true);
+    setDuelError(null);
+    try {
+      const res = await fetch('/api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          playlistName,
+          columns,
+          theme,
+          includeFree,
+          showNumbers,
+          showSongTitles,
+          showClues: showClues && hasAnyClues,
+          showCategories,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not create Duel room.');
+      setDuelRoom({ code: data.code, hostSecret: data.hostSecret });
+    } catch (err) {
+      setDuelError(err instanceof Error ? err.message : 'Could not create Duel room.');
+    } finally {
+      setCreatingDuel(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Controls (collapsible hamburger drawer on mobile) */}
@@ -294,8 +342,8 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
         {/* Mobile compact hamburger bar */}
         <div className="flex items-center justify-between sm:hidden">
           <span className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>
-            {mode === 'interactive'
-              ? 'Player Card'
+            {mode === 'duel'
+              ? 'Duel Mode'
               : mode === 'solo'
               ? 'Solo Mode'
               : 'Batch Print'}
@@ -331,15 +379,16 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
         >
           <button
             type="button"
-            onClick={() => setMode('interactive')}
-            className="rounded-lg px-3 py-1.5 transition sm:px-3.5"
+            onClick={() => setMode('duel')}
+            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition sm:px-3.5"
             style={
-              mode === 'interactive'
+              mode === 'duel'
                 ? { backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }
                 : { color: 'var(--text-secondary)' }
             }
           >
-            Player Card
+            <Users className="h-3.5 w-3.5" />
+            Duel Mode
           </button>
           <button
             type="button"
@@ -440,20 +489,7 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
             {copiedLink ? 'Player Link Copied!' : 'Copy Player Link'}
           </button>
 
-          {mode === 'interactive' ? (
-            <button
-              type="button"
-              onClick={regenerateInteractive}
-              className="studio-pill-shadow inline-flex items-center gap-1.5 rounded-xl px-4 py-2 font-bold transition hover:opacity-90"
-              style={{
-                backgroundColor: 'var(--accent)',
-                color: 'var(--accent-contrast)',
-              }}
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              New Card
-            </button>
-          ) : mode === 'solo' ? (
+          {mode === 'duel' ? null : mode === 'solo' ? (
             <button
               type="button"
               onClick={handleSoloReset}
@@ -514,8 +550,95 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
         </div>
       </section>
 
-      {/* Interactive Single Card & Solo Mode */}
-      {(mode === 'interactive' || mode === 'solo') && (
+      {/* Live Remote Duel Mode */}
+      {mode === 'duel' && (
+        duelRoom ? (
+          <DuelView
+            roomCode={duelRoom.code}
+            isHost
+            hostSecret={duelRoom.hostSecret}
+            initialName={hostNickname.trim() || 'Host'}
+            onLeave={() => setDuelRoom(null)}
+          />
+        ) : (
+          <div className="mx-auto max-w-md space-y-4">
+            <form onSubmit={handleCreateDuel} className="studio-card space-y-4 p-5 sm:p-6">
+              <div>
+                <p
+                  className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-widest uppercase"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  Live Remote Duel Mode
+                </p>
+                <h3 className="font-display mt-1 text-xl font-bold sm:text-2xl">
+                  Host a Synced Game
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                  Play head-to-head with anyone in another location. Everyone gets their own random
+                  5×5 bingo card (including you!) and hears the exact same song at the exact same
+                  time.
+                </p>
+              </div>
+
+              <div>
+                <label
+                  className="mb-1.5 block text-[11px] font-bold uppercase"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  Your Nickname
+                </label>
+                <input
+                  type="text"
+                  value={hostNickname}
+                  onChange={(e) => setHostNickname(e.target.value)}
+                  placeholder="e.g. Alex, Host..."
+                  maxLength={24}
+                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm focus:outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-subtle)',
+                    borderColor: 'var(--border-color)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+              </div>
+
+              {duelError && (
+                <div
+                  className="rounded-xl border px-3 py-2 text-xs font-medium"
+                  style={{
+                    backgroundColor: 'var(--accent-soft)',
+                    borderColor: 'var(--accent)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  {duelError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={creatingDuel}
+                className="studio-pill-shadow inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold transition hover:opacity-90 disabled:opacity-50"
+                style={{
+                  backgroundColor: 'var(--accent)',
+                  color: 'var(--accent-contrast)',
+                }}
+              >
+                {creatingDuel ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Users className="h-4 w-4" />
+                )}
+                {creatingDuel ? 'Creating Room...' : 'Create Duel Room'}
+              </button>
+            </form>
+          </div>
+        )
+      )}
+
+      {/* Solo Mode */}
+      {mode === 'solo' && (
         <div className="mx-auto max-w-xl space-y-4">
           {mode === 'solo' && (
             <section className="studio-card space-y-3.5 p-4 sm:p-5">

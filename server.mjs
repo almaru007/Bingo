@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
@@ -535,6 +536,289 @@ app.get('/api/playlist', async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message || 'Failed to fetch playlist.' });
   }
+});
+
+// ---------- Live Duel Rooms (SSE real-time sync, zero database) ----------
+const duelRooms = new Map();
+
+function generateRoomCode() {
+  for (let i = 0; i < 20; i++) {
+    const code = String(Math.floor(1000 + Math.random() * 9000));
+    if (!duelRooms.has(code)) return code;
+  }
+  return String(Math.floor(10000 + Math.random() * 90000));
+}
+
+function shuffleList(items) {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function buildNumberedQueue(columns) {
+  const all = [];
+  let num = 1;
+  columns.forEach((col, categoryIndex) => {
+    (col.tracks || []).forEach((track) => {
+      all.push({
+        ...track,
+        number: num++,
+        categoryIndex,
+        categoryName: col.name,
+      });
+    });
+  });
+  const playable = all.filter((t) => Boolean(t.previewUrl));
+  return shuffleList(playable.length > 0 ? playable : all);
+}
+
+function serializeRoom(room) {
+  const now = Date.now();
+  const currentElapsedMs = room.isPlaying
+    ? room.elapsedMs + Math.max(0, now - room.startedAt)
+    : room.elapsedMs;
+  return {
+    code: room.code,
+    round: room.round,
+    playlistName: room.playlistName,
+    columns: room.columns,
+    theme: room.theme,
+    includeFree: room.includeFree,
+    showNumbers: room.showNumbers,
+    showSongTitles: room.showSongTitles,
+    showClues: room.showClues,
+    showCategories: room.showCategories,
+    queueLength: room.queue.length,
+    currentIndex: room.currentIndex,
+    currentTrack: room.currentIndex >= 0 ? room.queue[room.currentIndex] || null : null,
+    isPlaying: room.isPlaying,
+    startedAt: room.startedAt,
+    elapsedMs: currentElapsedMs,
+    revealNowPlaying: room.revealNowPlaying,
+    autoPlayNext: room.autoPlayNext,
+    players: Array.from(room.players.values()),
+    winners: room.winners,
+  };
+}
+
+function broadcastRoom(room) {
+  const payload = JSON.stringify({
+    type: 'state',
+    room: serializeRoom(room),
+    serverNow: Date.now(),
+  });
+  for (const clientRes of room.clients) {
+    try {
+      clientRes.write(`data: ${payload}\n\n`);
+    } catch {
+      room.clients.delete(clientRes);
+    }
+  }
+}
+
+// Clean up rooms older than 6 hours
+setInterval(() => {
+  const cutoff = Date.now() - 6 * 60 * 60 * 1000;
+  for (const [code, room] of duelRooms.entries()) {
+    if (room.createdAt < cutoff && room.clients.size === 0) {
+      duelRooms.delete(code);
+    }
+  }
+}, 30 * 60 * 1000).unref();
+
+app.post('/api/rooms', (req, res) => {
+  const {
+    playlistName = 'Music Bingo',
+    columns = [],
+    theme = 'vinyl',
+    includeFree = true,
+    showNumbers = true,
+    showSongTitles = true,
+    showClues = false,
+    showCategories = false,
+  } = req.body || {};
+
+  if (!Array.isArray(columns) || columns.length === 0) {
+    return res.status(400).json({ error: 'Load a playlist before hosting a Duel room.' });
+  }
+
+  const code = generateRoomCode();
+  const hostSecret = crypto.randomBytes(12).toString('hex');
+  const queue = buildNumberedQueue(columns);
+
+  const room = {
+    code,
+    hostSecret,
+    round: 1,
+    createdAt: Date.now(),
+    playlistName: String(playlistName),
+    columns,
+    theme,
+    includeFree: Boolean(includeFree),
+    showNumbers: Boolean(showNumbers),
+    showSongTitles: Boolean(showSongTitles),
+    showClues: Boolean(showClues),
+    showCategories: Boolean(showCategories),
+    queue,
+    currentIndex: -1,
+    isPlaying: false,
+    startedAt: 0,
+    elapsedMs: 0,
+    revealNowPlaying: true,
+    autoPlayNext: true,
+    players: new Map(),
+    winners: [],
+    clients: new Set(),
+  };
+
+  duelRooms.set(code, room);
+  res.json({
+    code,
+    hostSecret,
+    room: serializeRoom(room),
+    serverNow: Date.now(),
+  });
+});
+
+app.get('/api/rooms/:code', (req, res) => {
+  const room = duelRooms.get(String(req.params.code || '').trim());
+  if (!room) {
+    return res.status(404).json({ error: 'Duel room not found or has expired.' });
+  }
+  res.json({ room: serializeRoom(room), serverNow: Date.now() });
+});
+
+app.get('/api/rooms/:code/events', (req, res) => {
+  const room = duelRooms.get(String(req.params.code || '').trim());
+  if (!room) {
+    return res.status(404).json({ error: 'Duel room not found or has expired.' });
+  }
+
+  const playerId = String(req.query.playerId || crypto.randomBytes(6).toString('hex'));
+  const name = String(req.query.name || 'Player').trim().slice(0, 24) || 'Player';
+  const isHost = req.query.isHost === '1';
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+
+  room.clients.add(res);
+  room.players.set(playerId, {
+    id: playerId,
+    name,
+    isHost,
+    hasBingo: room.winners.some((w) => w.playerId === playerId),
+  });
+
+  // Broadcast updated player list and initial room state
+  broadcastRoom(room);
+
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(': ping\n\n');
+    } catch {
+      clearInterval(heartbeat);
+    }
+  }, 20000);
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    room.clients.delete(res);
+    room.players.delete(playerId);
+    broadcastRoom(room);
+  });
+});
+
+app.post('/api/rooms/:code/control', (req, res) => {
+  const room = duelRooms.get(String(req.params.code || '').trim());
+  if (!room) {
+    return res.status(404).json({ error: 'Duel room not found or has expired.' });
+  }
+
+  const { hostSecret, action, value } = req.body || {};
+  if (!hostSecret || hostSecret !== room.hostSecret) {
+    return res.status(403).json({ error: 'Only the host can control this Duel room.' });
+  }
+
+  const now = Date.now();
+  if (action === 'play') {
+    if (room.queue.length === 0) {
+      return res.status(400).json({ error: 'No songs in queue.' });
+    }
+    if (room.currentIndex < 0) {
+      room.currentIndex = 0;
+      room.elapsedMs = 0;
+    }
+    if (!room.isPlaying) {
+      room.isPlaying = true;
+      room.startedAt = now;
+    }
+  } else if (action === 'pause') {
+    if (room.isPlaying) {
+      room.elapsedMs += Math.max(0, now - room.startedAt);
+      room.isPlaying = false;
+    }
+  } else if (action === 'next') {
+    const nextIdx = room.currentIndex + 1;
+    if (nextIdx < room.queue.length) {
+      room.currentIndex = nextIdx;
+      room.elapsedMs = 0;
+      room.startedAt = now;
+      room.isPlaying = true;
+    } else {
+      room.isPlaying = false;
+      room.elapsedMs = 0;
+    }
+  } else if (action === 'reveal') {
+    room.revealNowPlaying = Boolean(value);
+  } else if (action === 'autoplay') {
+    room.autoPlayNext = Boolean(value);
+  } else if (action === 'reset') {
+    room.round += 1;
+    room.queue = buildNumberedQueue(room.columns);
+    room.currentIndex = -1;
+    room.isPlaying = false;
+    room.startedAt = 0;
+    room.elapsedMs = 0;
+    room.winners = [];
+    for (const [pid, p] of room.players.entries()) {
+      room.players.set(pid, { ...p, hasBingo: false });
+    }
+  }
+
+  broadcastRoom(room);
+  res.json({ ok: true, room: serializeRoom(room), serverNow: now });
+});
+
+app.post('/api/rooms/:code/bingo', (req, res) => {
+  const room = duelRooms.get(String(req.params.code || '').trim());
+  if (!room) {
+    return res.status(404).json({ error: 'Duel room not found or has expired.' });
+  }
+
+  const playerId = String(req.body?.playerId || '');
+  const name = String(req.body?.name || 'Player').trim().slice(0, 24) || 'Player';
+  const hasBingo = Boolean(req.body?.hasBingo);
+
+  if (playerId && room.players.has(playerId)) {
+    const existing = room.players.get(playerId);
+    room.players.set(playerId, { ...existing, name, hasBingo });
+  }
+
+  if (hasBingo) {
+    if (!room.winners.some((w) => w.playerId === playerId)) {
+      room.winners.push({ playerId, name, at: Date.now() });
+    }
+  } else {
+    room.winners = room.winners.filter((w) => w.playerId !== playerId);
+  }
+
+  broadcastRoom(room);
+  res.json({ ok: true });
 });
 
 // Serve built frontend in production

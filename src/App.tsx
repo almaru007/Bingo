@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Disc3, Grid3X3, ListMusic, Palette, Radio } from 'lucide-react';
 import { BingoCards } from './components/BingoCards';
 import { ChristmasBackdrop } from './components/ChristmasBackdrop';
+import { DuelView } from './components/DuelView';
 import { HostTracker } from './components/HostTracker';
 import { PlayerView } from './components/PlayerView';
 import { PlaylistSetup } from './components/PlaylistSetup';
@@ -61,6 +62,10 @@ function loadHostState(): Partial<StoredHostState> {
 }
 
 export function App() {
+  const duelCode = useMemo(() => {
+    const raw = new URLSearchParams(window.location.search).get('duel');
+    return raw ? raw.trim() : null;
+  }, []);
   const playerSession = useMemo(() => parsePlayerSessionFromUrl(), []);
   const savedHost = useMemo(() => loadHostState(), []);
   const [theme, setTheme] = useState<Theme>(playerSession?.theme ?? 'vinyl');
@@ -487,7 +492,7 @@ export function App() {
 
             {/* Navigation + Theme Switcher */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              {!playerSession ? (
+              {!playerSession && !duelCode ? (
                 <nav
                   className="flex flex-wrap gap-1 rounded-xl border p-1"
                   style={{
@@ -583,7 +588,13 @@ export function App() {
 
       {/* Main Content */}
       <main className="relative z-10 mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
-        {playerSession ? (
+        {duelCode ? (
+          <DuelView
+            roomCode={duelCode}
+            isHost={false}
+            onThemeSync={(t) => setTheme(t)}
+          />
+        ) : playerSession ? (
           <PlayerView session={playerSession} />
         ) : (
           <>

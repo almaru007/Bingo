@@ -1,0 +1,888 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Award,
+  Check,
+  Eye,
+  EyeOff,
+  Link2,
+  Loader2,
+  LogOut,
+  Pause,
+  Play,
+  RefreshCw,
+  SkipForward,
+  Star,
+  Users,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import type { BingoCard, CategoryColumn, NumberedTrack } from '../types';
+import { generateBingoCard, hasBingoWin } from '../utils/bingo';
+
+interface DuelPlayer {
+  id: string;
+  name: string;
+  isHost: boolean;
+  hasBingo: boolean;
+}
+
+interface DuelWinner {
+  playerId: string;
+  name: string;
+  at: number;
+}
+
+export interface DuelRoomState {
+  code: string;
+  round: number;
+  playlistName: string;
+  columns: CategoryColumn[];
+  theme: 'vinyl' | '90s' | 'pro' | 'xmas';
+  includeFree: boolean;
+  showNumbers: boolean;
+  showSongTitles: boolean;
+  showClues: boolean;
+  showCategories: boolean;
+  queueLength: number;
+  currentIndex: number;
+  currentTrack: NumberedTrack | null;
+  isPlaying: boolean;
+  startedAt: number;
+  elapsedMs: number;
+  revealNowPlaying: boolean;
+  autoPlayNext: boolean;
+  players: DuelPlayer[];
+  winners: DuelWinner[];
+}
+
+interface DuelViewProps {
+  roomCode: string;
+  isHost: boolean;
+  hostSecret?: string;
+  initialName?: string;
+  onThemeSync?: (theme: 'vinyl' | '90s' | 'pro' | 'xmas') => void;
+  onLeave?: () => void;
+}
+
+function getOrCreatePlayerId(): string {
+  const key = 'music-bingo-duel-player-id';
+  try {
+    const existing = localStorage.getItem(key);
+    if (existing) return existing;
+    const created = `p-${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(key, created);
+    return created;
+  } catch {
+    return `p-${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
+function createInitialMarked(includeFree: boolean): boolean[][] {
+  return Array.from({ length: 5 }, (_, r) =>
+    Array.from({ length: 5 }, (__, c) => includeFree && r === 2 && c === 2)
+  );
+}
+
+export const DuelView: React.FC<DuelViewProps> = ({
+  roomCode,
+  isHost,
+  hostSecret,
+  initialName = '',
+  onThemeSync,
+  onLeave,
+}) => {
+  const playerId = useMemo(() => getOrCreatePlayerId(), []);
+  const [nicknameInput, setNicknameInput] = useState(() => {
+    if (initialName) return initialName;
+    try {
+      return localStorage.getItem('music-bingo-duel-name') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [joinedName, setJoinedName] = useState<string | null>(
+    isHost ? (initialName || 'Host') : null
+  );
+  const [audioUnlocked, setAudioUnlocked] = useState(isHost);
+  const [muted, setMuted] = useState(false);
+
+  const [room, setRoom] = useState<DuelRoomState | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  // Synced card & marks per room+round
+  const [card, setCard] = useState<BingoCard | null>(null);
+  const [marked, setMarked] = useState<boolean[][]>(() => createInitialMarked(true));
+  const lastRoundRef = useRef<number | null>(null);
+
+  // Audio playback refs
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const playingTrackIdRef = useRef<string | null>(null);
+  const serverOffsetRef = useRef<number>(0);
+  const lastReportedBingoRef = useRef<boolean>(false);
+  const roomRef = useRef<DuelRoomState | null>(null);
+  roomRef.current = room;
+
+  // Display overrides (initialized from room)
+  const [showNumbers, setShowNumbers] = useState(true);
+  const [showSongTitles, setShowSongTitles] = useState(true);
+  const [showClues, setShowClues] = useState(false);
+  const [showCategories, setShowCategories] = useState(false);
+  const displayInitializedRef = useRef(false);
+
+  // Load/generate player card whenever room columns or round change
+  useEffect(() => {
+    if (!room) return;
+    if (!displayInitializedRef.current) {
+      setShowNumbers(room.showNumbers);
+      setShowSongTitles(room.showSongTitles);
+      setShowClues(room.showClues);
+      setShowCategories(room.showCategories);
+      displayInitializedRef.current = true;
+      onThemeSync?.(room.theme);
+    }
+
+    const storageKey = `music-bingo-duel-card:${room.code}:r${room.round}:${playerId}`;
+    if (lastRoundRef.current === room.round && card) return;
+    lastRoundRef.current = room.round;
+
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved) as { card: BingoCard; marked: boolean[][] };
+        if (parsed?.card?.grid?.length === 5 && parsed?.marked?.length === 5) {
+          setCard(parsed.card);
+          setMarked(parsed.marked);
+          return;
+        }
+      }
+    } catch {
+      // Ignore corrupt cache
+    }
+
+    const freshCard = generateBingoCard(
+      room.columns,
+      Math.floor(Math.random() * 900) + 100,
+      room.includeFree
+    );
+    const freshMarked = createInitialMarked(room.includeFree);
+    setCard(freshCard);
+    setMarked(freshMarked);
+    lastReportedBingoRef.current = false;
+  }, [room, playerId, onThemeSync]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Persist card & marks
+  useEffect(() => {
+    if (!room || !card) return;
+    const storageKey = `music-bingo-duel-card:${room.code}:r${room.round}:${playerId}`;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({ card, marked }));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [room, card, marked, playerId]);
+
+  const sendControl = async (action: string, value?: boolean) => {
+    if (!isHost || !hostSecret) return;
+    try {
+      await fetch(`/api/rooms/${encodeURIComponent(roomCode)}/control`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hostSecret, action, value }),
+      });
+    } catch {
+      // Ignore transient network errors
+    }
+  };
+
+  // Connect to SSE stream once player has joined
+  useEffect(() => {
+    if (!joinedName) return;
+
+    const url = `/api/rooms/${encodeURIComponent(roomCode)}/events?playerId=${encodeURIComponent(
+      playerId
+    )}&name=${encodeURIComponent(joinedName)}&isHost=${isHost ? '1' : '0'}`;
+
+    const es = new EventSource(url);
+    es.onopen = () => {
+      setConnected(true);
+      setLoadError(null);
+    };
+    es.onmessage = (evt) => {
+      try {
+        const msg = JSON.parse(evt.data);
+        if (msg?.type === 'state' && msg.room) {
+          if (typeof msg.serverNow === 'number') {
+            serverOffsetRef.current = msg.serverNow - Date.now();
+          }
+          setRoom(msg.room as DuelRoomState);
+          setConnected(true);
+        }
+      } catch {
+        // Ignore malformed event
+      }
+    };
+    es.onerror = () => {
+      setConnected(false);
+    };
+
+    return () => {
+      es.close();
+    };
+  }, [joinedName, roomCode, playerId, isHost]);
+
+  // Initial snapshot fetch (so guest sees room title even before typing nickname)
+  useEffect(() => {
+    fetch(`/api/rooms/${encodeURIComponent(roomCode)}`)
+      .then(async (r) => {
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'Duel room not found.');
+        if (typeof data.serverNow === 'number') {
+          serverOffsetRef.current = data.serverNow - Date.now();
+        }
+        setRoom(data.room as DuelRoomState);
+      })
+      .catch((err) => {
+        setLoadError(err instanceof Error ? err.message : 'Duel room not found.');
+      });
+  }, [roomCode]);
+
+  // Sync audio playback to server room state
+  useEffect(() => {
+    if (!room || !joinedName) return;
+
+    const track = room.currentTrack;
+    if (!room.isPlaying || !track?.previewUrl || !audioUnlocked || muted) {
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+      if (!track?.previewUrl) {
+        playingTrackIdRef.current = null;
+      }
+      return;
+    }
+
+    const targetSec = Math.max(0, room.elapsedMs / 1000);
+    const sameTrack = playingTrackIdRef.current === track.id && audioRef.current;
+
+    if (!sameTrack) {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.onended = null;
+      }
+      const audio = new Audio(track.previewUrl);
+      audio.onloadedmetadata = () => {
+        if (targetSec > 0.6 && targetSec < (audio.duration || 30) - 0.5) {
+          audio.currentTime = targetSec;
+        }
+      };
+      audio.onended = () => {
+        if (isHost && roomRef.current?.autoPlayNext) {
+          sendControl('next');
+        }
+      };
+      audio.play().catch(() => {
+        // Mobile browser may need one gesture unlock
+        setAudioUnlocked(false);
+      });
+      audioRef.current = audio;
+      playingTrackIdRef.current = track.id;
+    } else if (audioRef.current) {
+      const drift = Math.abs((audioRef.current.currentTime || 0) - targetSec);
+      if (drift > 2.2 && targetSec < (audioRef.current.duration || 30) - 0.5) {
+        audioRef.current.currentTime = targetSec;
+      }
+      if (audioRef.current.paused) {
+        audioRef.current.play().catch(() => setAudioUnlocked(false));
+      }
+    }
+  }, [room, joinedName, audioUnlocked, muted, isHost]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Cleanup audio on unmount
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+    };
+  }, []);
+
+  const isBingo = useMemo(() => hasBingoWin(marked), [marked]);
+
+  // Report BINGO win/clear to the room
+  useEffect(() => {
+    if (!joinedName || !room) return;
+    if (lastReportedBingoRef.current === isBingo) return;
+    lastReportedBingoRef.current = isBingo;
+
+    fetch(`/api/rooms/${encodeURIComponent(roomCode)}/bingo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerId, name: joinedName, hasBingo: isBingo }),
+    }).catch(() => {});
+  }, [isBingo, joinedName, room, roomCode, playerId]);
+
+  const handleJoinSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = nicknameInput.trim().slice(0, 24) || 'Player';
+    try {
+      localStorage.setItem('music-bingo-duel-name', clean);
+    } catch {
+      // Ignore
+    }
+    // Unlock audio element directly inside user gesture for iOS Safari / Android Chrome
+    try {
+      const silent = new Audio();
+      silent.play().catch(() => {});
+    } catch {
+      // Ignore
+    }
+    setAudioUnlocked(true);
+    setJoinedName(clean);
+  };
+
+  const handleCopyJoinLink = async () => {
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.searchParams.set('duel', roomCode);
+    const link = url.toString();
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2200);
+    } catch {
+      window.prompt('Share this Duel link:', link);
+    }
+  };
+
+  const toggleCell = (r: number, c: number) => {
+    setMarked((prev) =>
+      prev.map((row, rIdx) =>
+        row.map((val, cIdx) => (rIdx === r && cIdx === c ? !val : val))
+      )
+    );
+  };
+
+  if (loadError) {
+    return (
+      <div className="mx-auto max-w-md">
+        <div className="studio-card p-6 text-center">
+          <h2 className="font-display text-xl font-bold">Duel Room Unavailable</h2>
+          <p className="mt-2 text-sm" style={{ color: 'var(--text-secondary)' }}>
+            {loadError}
+          </p>
+          <a
+            href={window.location.pathname}
+            className="studio-pill-shadow mt-4 inline-flex items-center justify-center rounded-xl px-5 py-2.5 text-sm font-bold"
+            style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
+          >
+            Back to Home
+          </a>
+        </div>
+      </div>
+    );
+  }
+
+  if (!room) {
+    return (
+      <div className="mx-auto flex max-w-md items-center justify-center py-16">
+        <Loader2 className="h-6 w-6 animate-spin" style={{ color: 'var(--accent)' }} />
+      </div>
+    );
+  }
+
+  // Guest join screen (asks for nickname + 1-tap audio unlock)
+  if (!joinedName) {
+    return (
+      <div className="mx-auto max-w-md">
+        <form onSubmit={handleJoinSubmit} className="studio-card space-y-4 p-6">
+          <div>
+            <p
+              className="text-[11px] font-bold tracking-widest uppercase"
+              style={{ color: 'var(--accent)' }}
+            >
+              Live Music Bingo Duel • Room #{room.code}
+            </p>
+            <h2 className="font-display mt-1 text-2xl font-bold">{room.playlistName}</h2>
+            <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
+              {room.players.length} {room.players.length === 1 ? 'player' : 'players'} in room.
+              Enter your nickname to get your card and hear the songs live in sync!
+            </p>
+          </div>
+
+          <div>
+            <label
+              className="mb-1.5 block text-xs font-bold uppercase"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              Your Nickname
+            </label>
+            <input
+              type="text"
+              value={nicknameInput}
+              onChange={(e) => setNicknameInput(e.target.value)}
+              placeholder="e.g. Dad, Alex, Sarah..."
+              maxLength={24}
+              autoFocus
+              className="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-color)',
+                color: 'var(--text-primary)',
+              }}
+            />
+          </div>
+
+          <button
+            type="submit"
+            className="studio-pill-shadow inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold transition hover:opacity-90"
+            style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
+          >
+            <Volume2 className="h-4 w-4" />
+            Join Duel & Enable Audio
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  const currentTrack = room.currentTrack;
+
+  return (
+    <div className="mx-auto max-w-xl space-y-4">
+      {/* Live Room Header & Playback Sync Bar */}
+      <section className="studio-card space-y-3 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3" style={{ borderColor: 'var(--border-color)' }}>
+          <div className="flex items-center gap-2">
+            <span
+              className="h-2.5 w-2.5 rounded-full"
+              style={{ backgroundColor: connected ? '#22c55e' : '#f59e0b' }}
+              title={connected ? 'Live synced' : 'Reconnecting...'}
+            />
+            <span className="font-mono-num text-xs font-bold uppercase" style={{ color: 'var(--accent)' }}>
+              Duel Room #{room.code}
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ backgroundColor: 'var(--bg-muted)', color: 'var(--text-secondary)' }}>
+              <Users className="h-3 w-3" />
+              {room.players.length}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleCopyJoinLink}
+              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition"
+              style={{
+                backgroundColor: copiedLink ? 'var(--accent-soft)' : 'var(--bg-subtle)',
+                borderColor: copiedLink ? 'var(--accent)' : 'var(--border-color)',
+                color: copiedLink ? 'var(--accent)' : 'var(--text-primary)',
+              }}
+            >
+              {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
+              {copiedLink ? 'Copied!' : 'Copy Invite Link'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setAudioUnlocked(true);
+                setMuted((m) => !m);
+              }}
+              title={muted ? 'Unmute audio' : 'Mute audio'}
+              className="rounded-xl border p-1.5 transition"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-color)',
+                color: muted ? 'var(--accent)' : 'var(--text-secondary)',
+              }}
+            >
+              {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            </button>
+
+            {isHost && onLeave && (
+              <button
+                type="button"
+                onClick={onLeave}
+                title="End / Leave room view"
+                className="rounded-xl border p-1.5 transition"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  borderColor: 'var(--border-color)',
+                  color: 'var(--text-muted)',
+                }}
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Connected Players Strip */}
+        <div className="flex flex-wrap gap-1.5">
+          {room.players.map((p) => (
+            <span
+              key={p.id}
+              className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
+              style={{
+                backgroundColor: p.hasBingo ? 'var(--accent-soft)' : 'var(--bg-subtle)',
+                borderColor: p.hasBingo ? 'var(--accent)' : 'var(--border-color)',
+                color: p.hasBingo ? 'var(--accent)' : 'var(--text-primary)',
+              }}
+            >
+              {p.hasBingo && '🏆 '}
+              {p.name}
+              {p.isHost ? ' (Host)' : ''}
+            </span>
+          ))}
+        </div>
+
+        {/* Mobile audio unlock prompt if browser blocked autoplay */}
+        {!audioUnlocked && !muted && (
+          <button
+            type="button"
+            onClick={() => setAudioUnlocked(true)}
+            className="studio-pill-shadow inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold"
+            style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
+          >
+            <Volume2 className="h-4 w-4" />
+            Tap to Enable Live Audio
+          </button>
+        )}
+
+        {/* Now Playing Bar */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <div
+              className={`font-mono-num flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border text-lg font-extrabold ${
+                room.revealNowPlaying && currentTrack
+                  ? `cat-accent-${currentTrack.categoryIndex}`
+                  : ''
+              }`}
+              style={
+                room.revealNowPlaying && currentTrack
+                  ? {
+                      backgroundColor: 'var(--cat-color)',
+                      color: 'var(--cat-contrast)',
+                      borderColor: 'var(--border-strong)',
+                    }
+                  : {
+                      backgroundColor: 'var(--bg-muted)',
+                      color: 'var(--text-muted)',
+                      borderColor: 'var(--border-color)',
+                    }
+              }
+            >
+              {room.revealNowPlaying && currentTrack
+                ? String(currentTrack.number).padStart(2, '0')
+                : '?'}
+            </div>
+
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold tracking-widest uppercase" style={{ color: 'var(--accent)' }}>
+                {room.currentIndex < 0
+                  ? isHost
+                    ? 'Press Start Playing when everyone is in'
+                    : 'Waiting for host to start...'
+                  : `Track ${room.currentIndex + 1} of ${room.queueLength}${
+                      room.isPlaying ? ' • Live' : ' • Paused'
+                    }`}
+              </p>
+              <p className="font-display truncate text-base font-bold sm:text-lg">
+                {!currentTrack
+                  ? room.playlistName
+                  : room.revealNowPlaying
+                  ? currentTrack.title
+                  : 'Mystery Song Playing...'}
+              </p>
+              <p className="truncate text-xs" style={{ color: 'var(--text-secondary)' }}>
+                {!currentTrack
+                  ? 'Synced across all players in real time'
+                  : room.revealNowPlaying
+                  ? currentTrack.artist
+                  : 'Listen closely and mark it on your card'}
+              </p>
+              {room.revealNowPlaying && showClues && currentTrack?.clue?.trim() && (
+                <p
+                  className="mt-1 inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold"
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                >
+                  Clue: {currentTrack.clue}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {isHost && (
+            <button
+              type="button"
+              onClick={() => sendControl('reveal', !room.revealNowPlaying)}
+              title={room.revealNowPlaying ? 'Hide song & number' : 'Show song & number'}
+              className="inline-flex shrink-0 items-center gap-1 rounded-xl border px-3 py-2 text-xs font-semibold"
+              style={{
+                backgroundColor: room.revealNowPlaying ? 'var(--bg-subtle)' : 'var(--accent-soft)',
+                borderColor: room.revealNowPlaying ? 'var(--border-color)' : 'var(--accent)',
+                color: room.revealNowPlaying ? 'var(--text-primary)' : 'var(--accent)',
+              }}
+            >
+              {room.revealNowPlaying ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            </button>
+          )}
+        </div>
+
+        {/* Host Playback Controls */}
+        {isHost && (
+          <div className="space-y-2.5 border-t pt-3" style={{ borderColor: 'var(--border-color)' }}>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => sendControl(room.isPlaying ? 'pause' : 'play')}
+                className="studio-pill-shadow inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold"
+                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
+              >
+                {room.isPlaying ? (
+                  <>
+                    <Pause className="h-4 w-4" /> Pause All
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-4 w-4" /> {room.currentIndex < 0 ? 'Start Playing' : 'Resume All'}
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => sendControl('next')}
+                disabled={room.currentIndex + 1 >= room.queueLength}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold disabled:opacity-40"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  borderColor: 'var(--border-color)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <SkipForward className="h-4 w-4" /> Next Song
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
+              <label className="inline-flex cursor-pointer items-center gap-2 font-semibold">
+                <input
+                  type="checkbox"
+                  checked={room.autoPlayNext}
+                  onChange={(e) => sendControl('autoplay', e.target.checked)}
+                  className="h-3.5 w-3.5 rounded"
+                  style={{ accentColor: 'var(--accent)' }}
+                />
+                Auto-play next song
+              </label>
+
+              <button
+                type="button"
+                onClick={() => sendControl('reset')}
+                className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-semibold"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  borderColor: 'var(--border-color)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <RefreshCw className="h-3 w-3" />
+                New Round
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Live BINGO Winner Banner */}
+      {room.winners.length > 0 && (
+        <div
+          className="daub-stamped studio-pill-shadow flex items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-center text-sm font-extrabold sm:text-base"
+          style={{
+            backgroundColor: 'var(--accent)',
+            color: 'var(--accent-contrast)',
+            borderColor: 'var(--border-strong)',
+          }}
+        >
+          <Award className="h-5 w-5" />
+          BINGO! {room.winners.map((w) => w.name).join(', ')} completed a line!
+        </div>
+      )}
+
+      {/* Playable 5x5 Card (for BOTH Host and Guests!) */}
+      {card && (
+        <div className="studio-card overflow-hidden p-3.5 sm:p-5">
+          <div className="mb-3 flex items-end justify-between border-b pb-2.5" style={{ borderColor: 'var(--border-color)' }}>
+            <div>
+              <p className="text-[10px] font-bold tracking-widest uppercase" style={{ color: 'var(--accent)' }}>
+                {joinedName}&apos;s Card • Round {room.round}
+              </p>
+              <h3 className="font-display text-lg font-bold leading-tight sm:text-xl">
+                {room.playlistName}
+              </h3>
+            </div>
+            <span
+              className="font-mono-num rounded-full border px-2.5 py-0.5 text-xs font-bold"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-color)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              #{String(card.cardNumber).padStart(3, '0')}
+            </span>
+          </div>
+
+          {showCategories && (
+            <div className="mb-2 grid grid-cols-5 gap-1.5 sm:gap-2">
+              {room.columns.map((col, idx) => (
+                <div
+                  key={col.id}
+                  className={`cat-accent-${idx} flex min-h-10 items-center justify-center rounded-xl px-1 py-1.5 text-center text-[10px] font-extrabold leading-tight`}
+                  style={{ backgroundColor: 'var(--cat-color)', color: 'var(--cat-contrast)' }}
+                >
+                  {col.name}
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
+            {card.grid.map((row, rIdx) =>
+              row.map((cell, cIdx) => {
+                const isMarked = marked[rIdx]?.[cIdx] ?? false;
+                const cellText =
+                  showClues && cell.track?.clue
+                    ? cell.track.clue
+                    : showSongTitles && cell.track
+                    ? cell.track.title
+                    : '';
+                const hasText = Boolean(cellText);
+                return (
+                  <button
+                    key={`${rIdx}-${cIdx}`}
+                    type="button"
+                    onClick={() => toggleCell(rIdx, cIdx)}
+                    className={`cat-accent-${cIdx} relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-xl border p-1 transition hover:scale-[1.02] active:scale-[0.97]`}
+                    style={{
+                      ...(cell.isFree
+                        ? {
+                            backgroundColor: 'var(--accent-soft)',
+                            borderColor: 'var(--accent)',
+                            color: 'var(--accent)',
+                          }
+                        : isMarked
+                        ? {
+                            backgroundColor: 'var(--cat-color)',
+                            borderColor: 'var(--border-strong)',
+                            color: 'var(--cat-contrast)',
+                          }
+                        : {
+                            backgroundColor: 'var(--bg-subtle)',
+                            borderColor: 'var(--border-color)',
+                            color: 'var(--text-primary)',
+                          }),
+                      ...(rIdx === 0
+                        ? { borderTopWidth: '3px', borderTopColor: 'var(--cat-color)' }
+                        : {}),
+                      ...(rIdx === 4
+                        ? { borderBottomWidth: '3px', borderBottomColor: 'var(--cat-color)' }
+                        : {}),
+                    }}
+                  >
+                    {cell.isFree ? (
+                      <div className="flex flex-col items-center gap-0.5">
+                        <Star className="h-4 w-4 fill-current" />
+                        <span className="text-[10px] font-black tracking-wider uppercase">
+                          FREE
+                        </span>
+                      </div>
+                    ) : (
+                      <>
+                        {showNumbers && (
+                          <span
+                            className={`font-mono-num relative z-10 font-extrabold leading-none ${
+                              hasText
+                                ? 'mb-0.5 text-[10px] opacity-70 sm:text-xs'
+                                : 'text-lg sm:text-2xl'
+                            }`}
+                          >
+                            {cell.number ?? '—'}
+                          </span>
+                        )}
+                        {hasText && (
+                          <span
+                            className={`relative z-10 w-full break-words text-center leading-[1.15] ${
+                              showNumbers
+                                ? 'line-clamp-3 text-[8.5px] font-medium sm:text-[10px]'
+                                : 'line-clamp-4 text-[10px] font-semibold sm:text-xs'
+                            } ${isMarked ? 'opacity-90' : ''}`}
+                            style={!isMarked ? { color: 'var(--text-secondary)' } : undefined}
+                          >
+                            {cellText}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          <div
+            className="mt-4 flex flex-wrap items-center gap-3 border-t pt-3 text-[11px] font-semibold"
+            style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}
+          >
+            <label className="inline-flex cursor-pointer items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={showNumbers}
+                onChange={(e) => setShowNumbers(e.target.checked)}
+                className="h-3.5 w-3.5 rounded"
+                style={{ accentColor: 'var(--accent)' }}
+              />
+              Numbers
+            </label>
+            <label className="inline-flex cursor-pointer items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={showSongTitles}
+                onChange={(e) => setShowSongTitles(e.target.checked)}
+                className="h-3.5 w-3.5 rounded"
+                style={{ accentColor: 'var(--accent)' }}
+              />
+              Titles
+            </label>
+            {room.columns.some((c) => c.tracks.some((t) => Boolean(t.clue?.trim()))) && (
+              <label className="inline-flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={showClues}
+                  onChange={(e) => setShowClues(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded"
+                  style={{ accentColor: 'var(--accent)' }}
+                />
+                Clues
+              </label>
+            )}
+            <label className="inline-flex cursor-pointer items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={showCategories}
+                onChange={(e) => setShowCategories(e.target.checked)}
+                className="h-3.5 w-3.5 rounded"
+                style={{ accentColor: 'var(--accent)' }}
+              />
+              Categories
+            </label>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
