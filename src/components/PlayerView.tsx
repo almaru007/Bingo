@@ -25,6 +25,7 @@ function createInitialMarked(includeFree: boolean): boolean[][] {
 export const PlayerView: React.FC<PlayerViewProps> = ({ session }) => {
   const [showNumbers, setShowNumbers] = useState(session.showNumbers);
   const [showTitles, setShowTitles] = useState(session.showSongTitles);
+  const [showCategories, setShowCategories] = useState(session.showCategories);
   const [state, setState] = useState<StoredPlayerState>(() => {
     try {
       const raw = localStorage.getItem(session.sessionKey);
@@ -121,17 +122,19 @@ export const PlayerView: React.FC<PlayerViewProps> = ({ session }) => {
         </div>
 
         {/* Category Headers */}
-        <div className="mb-2 grid grid-cols-5 gap-1.5 sm:gap-2">
-          {session.categories.map((catName, idx) => (
-            <div
-              key={`${catName}-${idx}`}
-              className={`cat-accent-${idx} flex min-h-10 items-center justify-center rounded-xl px-1 py-1.5 text-center text-[10px] font-extrabold leading-tight sm:min-h-11 sm:text-[11px]`}
-              style={{ backgroundColor: 'var(--cat-color)', color: 'var(--cat-contrast)' }}
-            >
-              {catName}
-            </div>
-          ))}
-        </div>
+        {showCategories && (
+          <div className="mb-2 grid grid-cols-5 gap-1.5 sm:gap-2">
+            {session.categories.map((catName, idx) => (
+              <div
+                key={`${catName}-${idx}`}
+                className={`cat-accent-${idx} flex min-h-10 items-center justify-center rounded-xl px-1 py-1.5 text-center text-[10px] font-extrabold leading-tight sm:min-h-11 sm:text-[11px]`}
+                style={{ backgroundColor: 'var(--cat-color)', color: 'var(--cat-contrast)' }}
+              >
+                {catName}
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* 5x5 Interactive Grid */}
         <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
@@ -211,6 +214,19 @@ export const PlayerView: React.FC<PlayerViewProps> = ({ session }) => {
             <span style={{ color: 'var(--text-muted)' }}>
               Tap numbers as they are called. Saved automatically.
             </span>
+            <label
+              className="inline-flex cursor-pointer items-center gap-1.5 font-semibold"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              <input
+                type="checkbox"
+                checked={showCategories}
+                onChange={(e) => setShowCategories(e.target.checked)}
+                className="h-3.5 w-3.5 rounded"
+                style={{ accentColor: 'var(--accent)' }}
+              />
+              Show Categories
+            </label>
             <label
               className="inline-flex cursor-pointer items-center gap-1.5 font-semibold"
               style={{ color: 'var(--text-primary)' }}

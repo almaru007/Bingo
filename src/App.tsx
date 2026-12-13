@@ -72,7 +72,7 @@ export function App() {
     savedHost.skippedUnplayable ?? 0
   );
   const [selectionMode, setSelectionMode] = useState<'first' | 'random'>(
-    savedHost.selectionMode ?? 'first'
+    savedHost.selectionMode ?? 'random'
   );
   const [columns, setColumns] = useState<CategoryColumn[]>(savedHost.columns ?? []);
   const [calledNumbers, setCalledNumbers] = useState<number[]>(savedHost.calledNumbers ?? []);

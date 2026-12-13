@@ -8,6 +8,7 @@ export interface PlayerSessionConfig {
   includeFree: boolean;
   showNumbers: boolean;
   showSongTitles: boolean;
+  showCategories: boolean;
   theme?: 'vinyl' | '90s' | 'pro' | 'xmas';
   songs: string[];
   sessionKey: string;
@@ -23,6 +24,7 @@ export function buildPlayerShareUrl(
   includeFree: boolean,
   showNumbers: boolean,
   showSongTitles: boolean,
+  showCategories: boolean,
   theme: 'vinyl' | '90s' | 'pro' | 'xmas'
 ): string {
   const url = new URL(window.location.href);
@@ -34,6 +36,7 @@ export function buildPlayerShareUrl(
   url.searchParams.set('free', includeFree ? '1' : '0');
   url.searchParams.set('nums', showNumbers ? '1' : '0');
   url.searchParams.set('titles', showSongTitles ? '1' : '0');
+  url.searchParams.set('showCats', showCategories ? '1' : '0');
   url.searchParams.set('theme', theme);
 
   const songTitles = columns.flatMap((c) =>
@@ -57,6 +60,7 @@ export function parsePlayerSessionFromUrl(): PlayerSessionConfig | null {
   const includeFree = params.get('free') !== '0';
   const showNumbers = params.get('nums') !== '0';
   const showSongTitles = params.get('titles') !== '0';
+  const showCategories = params.get('showCats') === '1';
   const rawTheme = params.get('theme');
   const theme =
     rawTheme === 'vinyl' || rawTheme === '90s' || rawTheme === 'pro' || rawTheme === 'xmas'
@@ -125,6 +129,7 @@ export function parsePlayerSessionFromUrl(): PlayerSessionConfig | null {
     includeFree,
     showNumbers,
     showSongTitles,
+    showCategories,
     theme,
     songs,
     sessionKey,

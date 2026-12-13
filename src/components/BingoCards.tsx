@@ -32,6 +32,7 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
   const [includeFree, setIncludeFree] = useState(true);
   const [showNumbers, setShowNumbers] = useState(true);
   const [showSongTitles, setShowSongTitles] = useState(true);
+  const [showCategories, setShowCategories] = useState(false);
   const [deckCount, setDeckCount] = useState(8);
   const [copiedLink, setCopiedLink] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -258,6 +259,7 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
       includeFree,
       showNumbers,
       showSongTitles,
+      showCategories,
       theme
     );
     try {
@@ -382,6 +384,17 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
               style={{ accentColor: 'var(--accent)' }}
             />
             Show Song Titles
+          </label>
+
+          <label className="inline-flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              checked={showCategories}
+              onChange={(e) => setShowCategories(e.target.checked)}
+              className="h-4 w-4 rounded"
+              style={{ accentColor: 'var(--accent)' }}
+            />
+            Show Categories
           </label>
 
           <button
@@ -668,17 +681,19 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
             </div>
 
             {/* Category Headers */}
-            <div className="mb-2.5 grid grid-cols-5 gap-2">
-              {columns.map((col, idx) => (
-                <div
-                  key={col.id}
-                  className={`cat-accent-${idx} flex min-h-11 items-center justify-center rounded-xl px-1.5 py-1.5 text-center text-[11px] font-extrabold leading-tight`}
-                  style={{ backgroundColor: 'var(--cat-color)', color: 'var(--cat-contrast)' }}
-                >
-                  {col.name}
-                </div>
-              ))}
-            </div>
+            {showCategories && (
+              <div className="mb-2.5 grid grid-cols-5 gap-2">
+                {columns.map((col, idx) => (
+                  <div
+                    key={col.id}
+                    className={`cat-accent-${idx} flex min-h-11 items-center justify-center rounded-xl px-1.5 py-1.5 text-center text-[11px] font-extrabold leading-tight`}
+                    style={{ backgroundColor: 'var(--cat-color)', color: 'var(--cat-contrast)' }}
+                  >
+                    {col.name}
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* 5x5 Tactile Grid */}
             <div className="grid grid-cols-5 gap-2">
@@ -774,17 +789,19 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
                 </span>
               </div>
 
-              <div className="mb-1.5 grid grid-cols-5 gap-1">
-                {columns.map((col, idx) => (
-                  <div
-                    key={col.id}
-                    className={`cat-accent-${idx} flex min-h-8 items-center justify-center rounded px-1 py-1 text-center text-[10px] font-extrabold leading-tight`}
-                    style={{ backgroundColor: 'var(--cat-color)', color: 'var(--cat-contrast)' }}
-                  >
-                    {col.name}
-                  </div>
-                ))}
-              </div>
+              {showCategories && (
+                <div className="mb-1.5 grid grid-cols-5 gap-1">
+                  {columns.map((col, idx) => (
+                    <div
+                      key={col.id}
+                      className={`cat-accent-${idx} flex min-h-8 items-center justify-center rounded px-1 py-1 text-center text-[10px] font-extrabold leading-tight`}
+                      style={{ backgroundColor: 'var(--cat-color)', color: 'var(--cat-contrast)' }}
+                    >
+                      {col.name}
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <div className="grid grid-cols-5 gap-1">
                 {card.grid.map((row, rIdx) =>
