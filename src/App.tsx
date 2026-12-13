@@ -70,6 +70,7 @@ export function App() {
   const savedHost = useMemo(() => loadHostState(), []);
   const [theme, setTheme] = useState<Theme>(playerSession?.theme ?? 'vinyl');
   const [activeTab, setActiveTab] = useState<Tab>('setup');
+  const [cardMode, setCardMode] = useState<'duel' | 'solo' | 'print'>('duel');
   const [playlistUrl, setPlaylistUrl] = useState(savedHost.playlistUrl ?? '');
   const [playlistName, setPlaylistName] = useState(savedHost.playlistName ?? 'My Music Bingo');
   const [savedPlaylists, setSavedPlaylists] = useState<SavedPlaylist[]>(() => loadSavedPlaylists());
@@ -628,6 +629,15 @@ export function App() {
             clueLabel={clueLabel}
             playingPreviewId={playingPreviewId}
             onTogglePreview={handleTogglePreview}
+            onStartDuel={() => {
+              setCardMode('duel');
+              setActiveTab('cards');
+            }}
+            onStartSolo={() => {
+              setCardMode('solo');
+              setActiveTab('cards');
+            }}
+            onOpenCaller={() => setActiveTab('tracker')}
           />
         )}
 
@@ -645,7 +655,12 @@ export function App() {
         )}
 
         {activeTab === 'cards' && (
-          <BingoCards columns={columns} playlistName={playlistName} theme={theme} />
+          <BingoCards
+            columns={columns}
+            playlistName={playlistName}
+            theme={theme}
+            initialMode={cardMode}
+          />
         )}
           </>
         )}

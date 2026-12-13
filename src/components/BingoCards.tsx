@@ -28,10 +28,20 @@ interface BingoCardsProps {
   columns: CategoryColumn[];
   playlistName: string;
   theme: 'vinyl' | '90s' | 'pro' | 'xmas';
+  initialMode?: 'duel' | 'solo' | 'print';
 }
 
-export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, theme }) => {
-  const [mode, setMode] = useState<'duel' | 'solo' | 'print'>('duel');
+export const BingoCards: React.FC<BingoCardsProps> = ({
+  columns,
+  playlistName,
+  theme,
+  initialMode = 'duel',
+}) => {
+  const [mode, setMode] = useState<'duel' | 'solo' | 'print'>(initialMode);
+
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
   const [hostNickname, setHostNickname] = useState(() => {
     try {
       return localStorage.getItem('music-bingo-duel-name') || '';

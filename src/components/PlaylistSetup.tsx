@@ -1,17 +1,21 @@
 import React, { useState } from 'react';
 import {
+  ArrowRight,
   ArrowRightLeft,
   Bookmark,
   Disc3,
   GripVertical,
+  Headphones,
   Loader2,
   Music2,
   Pause,
   Play,
+  Radio,
   Shuffle,
   Sparkles,
   Trash2,
   Upload,
+  Users,
   Wand2,
   X,
 } from 'lucide-react';
@@ -47,6 +51,9 @@ interface PlaylistSetupProps {
   clueLabel: string;
   playingPreviewId: string | null;
   onTogglePreview: (track: Track) => void;
+  onStartDuel?: () => void;
+  onStartSolo?: () => void;
+  onOpenCaller?: () => void;
 }
 
 const PRESET_PLAYLISTS: { label: string; url: string }[] = [
@@ -101,12 +108,16 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
   clueLabel,
   playingPreviewId,
   onTogglePreview,
+  onStartDuel,
+  onStartSolo,
+  onOpenCaller,
 }) => {
   const [showManual, setShowManual] = useState(false);
   const [manualText, setManualText] = useState('');
   const [aiTheme, setAiTheme] = useState('');
   const [cluePrompt, setCluePrompt] = useState('');
   const [showClueInputs, setShowClueInputs] = useState(false);
+  const [cluesPanelOpen, setCluesPanelOpen] = useState(false);
   const [mobileColFilter, setMobileColFilter] = useState<number | 'all'>('all');
   const [dragInfo, setDragInfo] = useState<{ colIdx: number; trackIdx: number } | null>(null);
 
@@ -396,130 +407,206 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
         )}
       </section>
 
-      {/* Editorial Deck Summary Bar */}
+      {/* Editorial Deck Summary Bar + Direct Launch Actions */}
       {totalAssigned > 0 && (
-        <section className="studio-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
-          <div className="flex items-center gap-3.5">
-            <div
-              className="flex h-10 w-10 items-center justify-center rounded-xl"
-              style={{
-                backgroundColor: 'var(--accent-soft)',
-                color: 'var(--accent)',
-              }}
-            >
-              <Music2 className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="font-display text-lg font-bold leading-tight">{playlistName}</h2>
-              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                <span className="font-mono-num font-bold" style={{ color: 'var(--accent)' }}>
-                  {totalAssigned}
-                </span>{' '}
-                of {allTracksCount} playable tracks arranged in 5 categories (numbered 1–{totalAssigned})
-                {skippedUnplayable > 0 && (
-                  <span style={{ color: 'var(--text-muted)' }}>
-                    {' '}• {skippedUnplayable} unplayable skipped
-                  </span>
-                )}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {allTracksCount > 60 && (
+        <section className="studio-card space-y-4 px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
               <div
-                className="inline-flex rounded-xl border p-0.5 text-xs"
+                className="flex h-10 w-10 items-center justify-center rounded-xl"
+                style={{
+                  backgroundColor: 'var(--accent-soft)',
+                  color: 'var(--accent)',
+                }}
+              >
+                <Music2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="font-display text-lg font-bold leading-tight">{playlistName}</h2>
+                <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                  <span className="font-mono-num font-bold" style={{ color: 'var(--accent)' }}>
+                    {totalAssigned}
+                  </span>{' '}
+                  of {allTracksCount} playable tracks arranged in 5 categories (numbered 1–{totalAssigned})
+                  {skippedUnplayable > 0 && (
+                    <span style={{ color: 'var(--text-muted)' }}>
+                      {' '}• {skippedUnplayable} unplayable skipped
+                    </span>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {allTracksCount > 60 && (
+                <div
+                  className="inline-flex rounded-xl border p-0.5 text-xs"
+                  style={{
+                    backgroundColor: 'var(--bg-subtle)',
+                    borderColor: 'var(--border-color)',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSelectionMode('first')}
+                    className="rounded-lg px-3 py-1.5 font-semibold transition"
+                    style={
+                      selectionMode === 'first'
+                        ? { backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }
+                        : { color: 'var(--text-secondary)' }
+                    }
+                  >
+                    First 60
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectionMode('random')}
+                    className="rounded-lg px-3 py-1.5 font-semibold transition"
+                    style={
+                      selectionMode === 'random'
+                        ? { backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }
+                        : { color: 'var(--text-secondary)' }
+                    }
+                  >
+                    Random 60
+                  </button>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={onRecategorize}
+                className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition hover:opacity-80"
                 style={{
                   backgroundColor: 'var(--bg-subtle)',
                   borderColor: 'var(--border-color)',
+                  color: 'var(--text-primary)',
                 }}
               >
-                <button
-                  type="button"
-                  onClick={() => setSelectionMode('first')}
-                  className="rounded-lg px-3 py-1.5 font-semibold transition"
-                  style={
-                    selectionMode === 'first'
-                      ? { backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }
-                      : { color: 'var(--text-secondary)' }
-                  }
-                >
-                  First 60
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectionMode('random')}
-                  className="rounded-lg px-3 py-1.5 font-semibold transition"
-                  style={
-                    selectionMode === 'random'
-                      ? { backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }
-                      : { color: 'var(--text-secondary)' }
-                  }
-                >
-                  Random 60
-                </button>
-              </div>
-            )}
+                <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+                Auto-Categorize
+              </button>
 
-            <button
-              type="button"
-              onClick={onRecategorize}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition hover:opacity-80"
-              style={{
-                backgroundColor: 'var(--bg-subtle)',
-                borderColor: 'var(--border-color)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-              Auto-Categorize
-            </button>
-
-            <button
-              type="button"
-              onClick={onShuffleColumns}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition hover:opacity-80"
-              style={{
-                backgroundColor: 'var(--bg-subtle)',
-                borderColor: 'var(--border-color)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              <Shuffle className="h-3.5 w-3.5" style={{ color: 'var(--text-secondary)' }} />
-              Shuffle All
-            </button>
+              <button
+                type="button"
+                onClick={onShuffleColumns}
+                className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition hover:opacity-80"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  borderColor: 'var(--border-color)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <Shuffle className="h-3.5 w-3.5" style={{ color: 'var(--text-secondary)' }} />
+                Shuffle All
+              </button>
+            </div>
           </div>
+
+          {/* Step 2: Obvious One-Click Launch Bar */}
+          {(onStartDuel || onStartSolo || onOpenCaller) && (
+            <div
+              className="flex flex-col gap-2.5 border-t pt-3.5 sm:flex-row sm:items-center sm:justify-between"
+              style={{ borderColor: 'var(--border-color)' }}
+            >
+              <span
+                className="text-[11px] font-bold tracking-wider uppercase"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                Step 2 — Ready to Play?
+              </span>
+              <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
+                {onStartDuel && (
+                  <button
+                    type="button"
+                    onClick={onStartDuel}
+                    className="studio-pill-shadow inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition hover:opacity-90"
+                    style={{
+                      backgroundColor: 'var(--accent)',
+                      color: 'var(--accent-contrast)',
+                    }}
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    Host Live Duel
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                {onStartSolo && (
+                  <button
+                    type="button"
+                    onClick={onStartSolo}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition hover:opacity-85"
+                    style={{
+                      backgroundColor: 'var(--bg-subtle)',
+                      borderColor: 'var(--border-color)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    <Headphones className="h-3.5 w-3.5" />
+                    Play Solo
+                  </button>
+                )}
+                {onOpenCaller && (
+                  <button
+                    type="button"
+                    onClick={onOpenCaller}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition hover:opacity-85"
+                    style={{
+                      backgroundColor: 'var(--bg-subtle)',
+                      borderColor: 'var(--border-color)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    <Radio className="h-3.5 w-3.5" />
+                    Caller Board
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </section>
       )}
 
-      {/* Categories Mode (Card Clues) Bar */}
+      {/* Categories Mode (Card Clues) — Collapsible for clean first-time flow */}
       {totalAssigned > 0 && (
-        <section className="studio-card space-y-3 p-4 sm:px-5">
+        <section className="studio-card p-4 sm:px-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p
-                className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-widest uppercase"
+            <button
+              type="button"
+              onClick={() => setCluesPanelOpen((v) => !v)}
+              className="flex items-center gap-2 text-left"
+            >
+              <Wand2 className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+              <span
+                className="text-[11px] font-bold tracking-widest uppercase"
                 style={{ color: 'var(--accent)' }}
               >
-                <Wand2 className="h-3.5 w-3.5" />
-                Categories Mode — Custom Card Clues
-              </p>
-              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                Put a <strong>Movie</strong>, <strong>Country</strong>, <strong>Artist</strong>, or custom clue on each bingo square while keeping the real song title for the Caller Board.
-              </p>
-            </div>
+                Optional: Categories Mode (Custom Card Clues)
+              </span>
+              {hasAnyClues && clueLabel && (
+                <span
+                  className="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                >
+                  {clueLabel}
+                </span>
+              )}
+            </button>
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setShowClueInputs((v) => !v)}
+                onClick={() => setCluesPanelOpen((v) => !v)}
                 className="rounded-xl border px-3 py-1.5 text-xs font-semibold transition hover:opacity-80"
                 style={{
-                  backgroundColor: showClueInputs || hasAnyClues ? 'var(--accent-soft)' : 'var(--bg-subtle)',
-                  borderColor: showClueInputs || hasAnyClues ? 'var(--accent)' : 'var(--border-color)',
-                  color: showClueInputs || hasAnyClues ? 'var(--accent)' : 'var(--text-primary)',
+                  backgroundColor:
+                    cluesPanelOpen || hasAnyClues ? 'var(--accent-soft)' : 'var(--bg-subtle)',
+                  borderColor:
+                    cluesPanelOpen || hasAnyClues ? 'var(--accent)' : 'var(--border-color)',
+                  color:
+                    cluesPanelOpen || hasAnyClues ? 'var(--accent)' : 'var(--text-primary)',
                 }}
               >
-                {showClueInputs ? 'Hide Clue Boxes' : 'Edit Clues Manually'}
+                {cluesPanelOpen ? 'Hide' : hasAnyClues ? 'Edit Clues' : 'Add Clues'}
               </button>
               {hasAnyClues && (
                 <button
@@ -541,6 +628,26 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
               )}
             </div>
           </div>
+
+          {(cluesPanelOpen || hasAnyClues) && (
+            <div className="mt-3 space-y-3 border-t pt-3" style={{ borderColor: 'var(--border-color)' }}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                  Put a <strong>Movie</strong>, <strong>Country</strong>, <strong>Artist</strong>, or custom clue on each bingo square while keeping the real song title for the Caller Board.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowClueInputs((v) => !v)}
+                  className="rounded-lg border px-2.5 py-1 text-[11px] font-semibold"
+                  style={{
+                    backgroundColor: 'var(--bg-subtle)',
+                    borderColor: 'var(--border-color)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  {showClueInputs ? 'Hide Boxes' : 'Edit Boxes'}
+                </button>
+              </div>
 
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <input
@@ -637,6 +744,8 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
               }}
             >
               {cluesError}
+            </div>
+          )}
             </div>
           )}
         </section>
