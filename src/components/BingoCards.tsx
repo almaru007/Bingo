@@ -32,7 +32,22 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
   const [includeFree, setIncludeFree] = useState(true);
   const [showNumbers, setShowNumbers] = useState(true);
   const [showSongTitles, setShowSongTitles] = useState(true);
+  const hasAnyClues = useMemo(
+    () => columns.some((c) => c.tracks.some((t) => Boolean(t.clue?.trim()))),
+    [columns]
+  );
+  const [showClues, setShowClues] = useState(hasAnyClues);
   const [showCategories, setShowCategories] = useState(false);
+
+  // Auto-switch to Show Clues when clues are generated/added
+  useEffect(() => {
+    if (hasAnyClues) {
+      setShowClues(true);
+      setShowSongTitles(false);
+    } else {
+      setShowClues(false);
+    }
+  }, [hasAnyClues]);
   const [deckCount, setDeckCount] = useState(8);
   const [copiedLink, setCopiedLink] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -259,6 +274,7 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
       includeFree,
       showNumbers,
       showSongTitles,
+      showClues && hasAnyClues,
       showCategories,
       theme
     );
@@ -385,6 +401,19 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
             />
             Show Song Titles
           </label>
+
+          {hasAnyClues && (
+            <label className="inline-flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={showClues}
+                onChange={(e) => setShowClues(e.target.checked)}
+                className="h-4 w-4 rounded"
+                style={{ accentColor: 'var(--accent)' }}
+              />
+              Show Clues
+            </label>
+          )}
 
           <label className="inline-flex cursor-pointer items-center gap-2">
             <input
@@ -750,7 +779,7 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
                               {cell.number ?? '—'}
                             </span>
                           )}
-                          {showSongTitles && cell.track && (
+                          {(showClues && cell.track?.clue) || (showSongTitles && cell.track) ? (
                             <span
                               className={`relative z-10 break-words text-center leading-tight ${
                                 showNumbers
@@ -759,9 +788,9 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
                               } ${isMarked ? 'opacity-85' : ''}`}
                               style={!isMarked ? { color: 'var(--text-secondary)' } : undefined}
                             >
-                              {cell.track.title}
+                              {showClues && cell.track?.clue ? cell.track.clue : cell.track?.title}
                             </span>
-                          )}
+                          ) : null}
                         </>
                       )}
                     </button>
@@ -843,7 +872,7 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
                               {cell.number ?? '—'}
                             </span>
                           )}
-                          {showSongTitles && cell.track && (
+                          {(showClues && cell.track?.clue) || (showSongTitles && cell.track) ? (
                             <span
                               className={`break-words text-center leading-tight text-neutral-700 ${
                                 showNumbers
@@ -851,9 +880,9 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
                                   : 'line-clamp-4 text-[10px] font-semibold'
                               }`}
                             >
-                              {cell.track.title}
+                              {showClues && cell.track?.clue ? cell.track.clue : cell.track?.title}
                             </span>
-                          )}
+                          ) : null}
                         </>
                       )}
                     </div>

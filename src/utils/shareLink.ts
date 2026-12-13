@@ -8,9 +8,11 @@ export interface PlayerSessionConfig {
   includeFree: boolean;
   showNumbers: boolean;
   showSongTitles: boolean;
+  showClues: boolean;
   showCategories: boolean;
   theme?: 'vinyl' | '90s' | 'pro' | 'xmas';
   songs: string[];
+  clues: string[];
   sessionKey: string;
 }
 
@@ -24,6 +26,7 @@ export function buildPlayerShareUrl(
   includeFree: boolean,
   showNumbers: boolean,
   showSongTitles: boolean,
+  showClues: boolean,
   showCategories: boolean,
   theme: 'vinyl' | '90s' | 'pro' | 'xmas'
 ): string {
@@ -36,14 +39,26 @@ export function buildPlayerShareUrl(
   url.searchParams.set('free', includeFree ? '1' : '0');
   url.searchParams.set('nums', showNumbers ? '1' : '0');
   url.searchParams.set('titles', showSongTitles ? '1' : '0');
+  url.searchParams.set('clueMode', showClues ? '1' : '0');
   url.searchParams.set('showCats', showCategories ? '1' : '0');
   url.searchParams.set('theme', theme);
 
-  const songTitles = columns.flatMap((c) =>
-    c.tracks.map((t) => t.title.replace(/~/g, '-'))
+  const clueLabels = columns.flatMap((c) =>
+    c.tracks.map((t) => (t.clue || '').replace(/~/g, '-'))
   );
-  if (songTitles.length > 0) {
-    url.searchParams.set('songs', songTitles.join('~'));
+  const hasAnyClues = clueLabels.some((c) => c.trim().length > 0);
+  if (hasAnyClues) {
+    url.searchParams.set('clues', clueLabels.join('~'));
+  }
+
+  // Only include raw song titles when clues aren't replacing them, keeping URLs short
+  if (!showClues || !hasAnyClues) {
+    const songTitles = columns.flatMap((c) =>
+      c.tracks.map((t) => t.title.replace(/~/g, '-'))
+    );
+    if (songTitles.length > 0) {
+      url.searchParams.set('songs', songTitles.join('~'));
+    }
   }
 
   return url.toString();
@@ -60,6 +75,7 @@ export function parsePlayerSessionFromUrl(): PlayerSessionConfig | null {
   const includeFree = params.get('free') !== '0';
   const showNumbers = params.get('nums') !== '0';
   const showSongTitles = params.get('titles') !== '0';
+  const showClues = params.get('clueMode') === '1';
   const showCategories = params.get('showCats') === '1';
   const rawTheme = params.get('theme');
   const theme =
@@ -120,7 +136,10 @@ export function parsePlayerSessionFromUrl(): PlayerSessionConfig | null {
     }
   }
 
-  const sessionKey = `music-bingo-player:${title}:${categories.join('|')}:${counts.join(',')}:${includeFree}:${showNumbers}:${showSongTitles}:${songs.length}`;
+  const rawClues = params.get('clues') || '';
+  const clues = rawClues ? rawClues.split('~') : [];
+
+  const sessionKey = `music-bingo-player:${title}:${categories.join('|')}:${counts.join(',')}:${includeFree}:${showNumbers}:${showSongTitles}:${showClues}:${songs.length}:${clues.length}`;
 
   return {
     title,
@@ -129,9 +148,11 @@ export function parsePlayerSessionFromUrl(): PlayerSessionConfig | null {
     includeFree,
     showNumbers,
     showSongTitles,
+    showClues,
     showCategories,
     theme,
     songs,
+    clues,
     sessionKey,
   };
 }

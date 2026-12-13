@@ -25,6 +25,7 @@ function createInitialMarked(includeFree: boolean): boolean[][] {
 export const PlayerView: React.FC<PlayerViewProps> = ({ session }) => {
   const [showNumbers, setShowNumbers] = useState(session.showNumbers);
   const [showTitles, setShowTitles] = useState(session.showSongTitles);
+  const [showClues, setShowClues] = useState(session.showClues);
   const [showCategories, setShowCategories] = useState(session.showCategories);
   const [state, setState] = useState<StoredPlayerState>(() => {
     try {
@@ -191,7 +192,8 @@ export const PlayerView: React.FC<PlayerViewProps> = ({ session }) => {
                           {cell.number ?? '—'}
                         </span>
                       )}
-                      {showTitles && cell.number && (
+                      {((showClues && cell.number && session.clues[cell.number - 1]) ||
+                        (showTitles && cell.number && session.songs[cell.number - 1])) && (
                         <span
                           className={`relative z-10 break-words text-center leading-tight ${
                             showNumbers
@@ -200,7 +202,11 @@ export const PlayerView: React.FC<PlayerViewProps> = ({ session }) => {
                           } ${isMarked ? 'opacity-85' : ''}`}
                           style={!isMarked ? { color: 'var(--text-secondary)' } : undefined}
                         >
-                          {session.songs[cell.number - 1] || cell.track?.title || ''}
+                          {showClues && cell.number && session.clues[cell.number - 1]
+                            ? session.clues[cell.number - 1]
+                            : cell.number
+                            ? session.songs[cell.number - 1] || cell.track?.title || ''
+                            : ''}
                         </span>
                       )}
                     </>
@@ -246,6 +252,21 @@ export const PlayerView: React.FC<PlayerViewProps> = ({ session }) => {
               />
               Show Numbers
             </label>
+            {session.clues.length > 0 && (
+              <label
+                className="inline-flex cursor-pointer items-center gap-1.5 font-semibold"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                <input
+                  type="checkbox"
+                  checked={showClues}
+                  onChange={(e) => setShowClues(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded"
+                  style={{ accentColor: 'var(--accent)' }}
+                />
+                Show Clues
+              </label>
+            )}
             {session.songs.length > 0 && (
               <label
                 className="inline-flex cursor-pointer items-center gap-1.5 font-semibold"

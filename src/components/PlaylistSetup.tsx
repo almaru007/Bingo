@@ -12,6 +12,8 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  Wand2,
+  X,
 } from 'lucide-react';
 import type { CategoryColumn, SavedPlaylist, Track } from '../types';
 import { SONGS_PER_CATEGORY } from '../utils/categorize';
@@ -35,6 +37,13 @@ interface PlaylistSetupProps {
   onShuffleColumns: () => void;
   onRenameCategory: (colIndex: number, name: string) => void;
   onMoveTrack: (fromCol: number, fromIdx: number, toCol: number) => void;
+  onUpdateTrackClue: (colIdx: number, trackIdx: number, clue: string) => void;
+  onGenerateClues: (prompt: string) => void;
+  onFillArtistClues: () => void;
+  onClearClues: () => void;
+  cluesLoading: boolean;
+  cluesError: string | null;
+  clueLabel: string;
   playingPreviewId: string | null;
   onTogglePreview: (track: Track) => void;
 }
@@ -81,15 +90,25 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
   onShuffleColumns,
   onRenameCategory,
   onMoveTrack,
+  onUpdateTrackClue,
+  onGenerateClues,
+  onFillArtistClues,
+  onClearClues,
+  cluesLoading,
+  cluesError,
+  clueLabel,
   playingPreviewId,
   onTogglePreview,
 }) => {
   const [showManual, setShowManual] = useState(false);
   const [manualText, setManualText] = useState('');
+  const [cluePrompt, setCluePrompt] = useState('');
+  const [showClueInputs, setShowClueInputs] = useState(false);
   const [mobileColFilter, setMobileColFilter] = useState<number | 'all'>('all');
   const [dragInfo, setDragInfo] = useState<{ colIdx: number; trackIdx: number } | null>(null);
 
   const totalAssigned = columns.reduce((acc, c) => acc + c.tracks.length, 0);
+  const hasAnyClues = columns.some((c) => c.tracks.some((t) => Boolean(t.clue?.trim())));
 
   let runningNumber = 1;
   const colStartNumbers = columns.map((col) => {
@@ -397,6 +416,156 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
         </section>
       )}
 
+      {/* Categories Mode (Card Clues) Bar */}
+      {totalAssigned > 0 && (
+        <section className="studio-card space-y-3 p-4 sm:px-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p
+                className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-widest uppercase"
+                style={{ color: 'var(--accent)' }}
+              >
+                <Wand2 className="h-3.5 w-3.5" />
+                Categories Mode — Custom Card Clues
+              </p>
+              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                Put a <strong>Movie</strong>, <strong>Country</strong>, <strong>Artist</strong>, or custom clue on each bingo square while keeping the real song title for the Caller Board.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowClueInputs((v) => !v)}
+                className="rounded-xl border px-3 py-1.5 text-xs font-semibold transition hover:opacity-80"
+                style={{
+                  backgroundColor: showClueInputs || hasAnyClues ? 'var(--accent-soft)' : 'var(--bg-subtle)',
+                  borderColor: showClueInputs || hasAnyClues ? 'var(--accent)' : 'var(--border-color)',
+                  color: showClueInputs || hasAnyClues ? 'var(--accent)' : 'var(--text-primary)',
+                }}
+              >
+                {showClueInputs ? 'Hide Clue Boxes' : 'Edit Clues Manually'}
+              </button>
+              {hasAnyClues && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClearClues();
+                    setShowClueInputs(false);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition hover:opacity-80"
+                  style={{
+                    backgroundColor: 'var(--bg-subtle)',
+                    borderColor: 'var(--border-color)',
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  <X className="h-3 w-3" />
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              type="text"
+              value={cluePrompt}
+              onChange={(e) => setCluePrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && cluePrompt.trim()) {
+                  onGenerateClues(cluePrompt.trim());
+                  setShowClueInputs(true);
+                }
+              }}
+              placeholder='Clue theme (e.g. "Movie", "Country", "TV Show", "Decade")'
+              className="flex-1 rounded-xl border px-3.5 py-2 text-xs focus:outline-none"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-color)',
+                color: 'var(--text-primary)',
+              }}
+            />
+            <button
+              type="button"
+              disabled={cluesLoading || !cluePrompt.trim()}
+              onClick={() => {
+                onGenerateClues(cluePrompt.trim());
+                setShowClueInputs(true);
+              }}
+              className="studio-pill-shadow inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition hover:opacity-90 disabled:opacity-50"
+              style={{
+                backgroundColor: 'var(--accent)',
+                color: 'var(--accent-contrast)',
+              }}
+            >
+              {cluesLoading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Wand2 className="h-3.5 w-3.5" />
+              )}
+              {cluesLoading ? 'Generating...' : 'Generate Clues (AI)'}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span style={{ color: 'var(--text-muted)' }}>Quick fill:</span>
+            <button
+              type="button"
+              onClick={() => {
+                onFillArtistClues();
+                setShowClueInputs(true);
+              }}
+              className="rounded-lg border px-2.5 py-1 font-semibold transition hover:opacity-80"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-color)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              Artist (Instant)
+            </button>
+            {['Movie', 'Country', 'Decade', 'TV Show'].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                disabled={cluesLoading}
+                onClick={() => {
+                  setCluePrompt(preset);
+                  onGenerateClues(preset);
+                  setShowClueInputs(true);
+                }}
+                className="rounded-lg border px-2.5 py-1 font-semibold transition hover:opacity-80 disabled:opacity-50"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  borderColor: 'var(--border-color)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                {preset}
+              </button>
+            ))}
+            {hasAnyClues && clueLabel && (
+              <span className="ml-auto font-semibold" style={{ color: 'var(--accent)' }}>
+                Active clue: {clueLabel}
+              </span>
+            )}
+          </div>
+
+          {cluesError && (
+            <div
+              className="rounded-xl border px-3.5 py-2 text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                borderColor: 'var(--accent)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              {cluesError}
+            </div>
+          )}
+        </section>
+      )}
+
       {/* 5-Column Category Grid */}
       {totalAssigned > 0 ? (
         <>
@@ -546,6 +715,22 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
                           >
                             {track.artist}
                           </p>
+                          {(showClueInputs || track.clue) && (
+                            <input
+                              type="text"
+                              value={track.clue ?? ''}
+                              onChange={(e) =>
+                                onUpdateTrackClue(colIdx, trackIdx, e.target.value)
+                              }
+                              placeholder="Card clue (e.g. Movie / Country)"
+                              className="mt-1 w-full rounded-md border px-2 py-0.5 text-[11px] font-medium focus:outline-none"
+                              style={{
+                                backgroundColor: 'var(--bg-surface)',
+                                borderColor: 'var(--cat-color)',
+                                color: 'var(--text-primary)',
+                              }}
+                            />
+                          )}
                         </div>
 
                         <div className="flex shrink-0 items-center gap-0.5">

@@ -188,7 +188,80 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     hasSpotifyApi: Boolean(process.env.SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET),
+    hasGeminiApi: Boolean(process.env.GEMINI_API_KEY),
   });
+});
+
+app.post('/api/clues', async (req, res) => {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return res.status(400).json({
+      error:
+        'GEMINI_API_KEY is not set on the server yet. Add it in Render → Environment Variables (or click Artist / edit clues manually).',
+    });
+  }
+
+  const prompt = String(req.body?.prompt || '').trim();
+  const tracks = Array.isArray(req.body?.tracks) ? req.body.tracks : [];
+
+  if (!prompt) {
+    return res.status(400).json({ error: 'Please enter a clue category (e.g. Movie, Country, TV Show).' });
+  }
+  if (tracks.length === 0) {
+    return res.status(400).json({ error: 'No tracks provided.' });
+  }
+
+  const numberedList = tracks
+    .map((t, i) => `${i + 1}. "${String(t.title || '')}" by ${String(t.artist || '')}`)
+    .join('\n');
+
+  const instruction = [
+    `You are generating short bingo-card labels for a Music Bingo game in Categories Mode.`,
+    `For each song below, provide the matching "${prompt}" as a short label (1 to 4 words max, no numbering, no extra explanation).`,
+    `If you are unsure for a song, provide your best short guess.`,
+    `Return ONLY a JSON array of exactly ${tracks.length} strings in the exact same order as the input list.`,
+    ``,
+    numberedList,
+  ].join('\n');
+
+  try {
+    const geminiRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+        apiKey
+      )}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: instruction }] }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            temperature: 0.2,
+          },
+        }),
+      }
+    );
+
+    if (!geminiRes.ok) {
+      const errText = await geminiRes.text();
+      return res.status(502).json({
+        error: `Gemini API request failed (${geminiRes.status}). ${errText.slice(0, 180)}`,
+      });
+    }
+
+    const data = await geminiRes.json();
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+    const parsed = JSON.parse(rawText);
+
+    if (!Array.isArray(parsed)) {
+      throw new Error('Unexpected response format from Gemini API.');
+    }
+
+    const clues = tracks.map((_, idx) => String(parsed[idx] ?? '').trim());
+    res.json({ clues });
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'Failed to generate clues.' });
+  }
 });
 
 app.get('/api/playlist', async (req, res) => {

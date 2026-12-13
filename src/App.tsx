@@ -48,6 +48,7 @@ interface StoredHostState {
   selectionMode: 'first' | 'random';
   columns: CategoryColumn[];
   calledNumbers: number[];
+  clueLabel?: string;
 }
 
 function loadHostState(): Partial<StoredHostState> {
@@ -78,6 +79,9 @@ export function App() {
   const [calledNumbers, setCalledNumbers] = useState<number[]>(savedHost.calledNumbers ?? []);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [clueLabel, setClueLabel] = useState(savedHost.clueLabel ?? '');
+  const [cluesLoading, setCluesLoading] = useState(false);
+  const [cluesError, setCluesError] = useState<string | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playingPreviewId, setPlayingPreviewId] = useState<string | null>(null);
@@ -97,6 +101,7 @@ export function App() {
         selectionMode,
         columns,
         calledNumbers,
+        clueLabel,
       };
       localStorage.setItem(HOST_STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -111,6 +116,7 @@ export function App() {
     selectionMode,
     columns,
     calledNumbers,
+    clueLabel,
   ]);
 
   useEffect(() => {
@@ -258,6 +264,78 @@ export function App() {
       next[toCol].tracks.push(moved);
       return next;
     });
+  };
+
+  const handleUpdateTrackClue = (colIdx: number, trackIdx: number, clue: string) => {
+    setColumns((prev) =>
+      prev.map((col, cI) =>
+        cI !== colIdx
+          ? col
+          : {
+              ...col,
+              tracks: col.tracks.map((t, tI) => (tI !== trackIdx ? t : { ...t, clue })),
+            }
+      )
+    );
+  };
+
+  const handleFillArtistClues = () => {
+    setCluesError(null);
+    setClueLabel('Artist');
+    setColumns((prev) =>
+      prev.map((col) => ({
+        ...col,
+        tracks: col.tracks.map((t) => ({ ...t, clue: t.artist })),
+      }))
+    );
+  };
+
+  const handleClearClues = () => {
+    setCluesError(null);
+    setClueLabel('');
+    setColumns((prev) =>
+      prev.map((col) => ({
+        ...col,
+        tracks: col.tracks.map((t) => ({ ...t, clue: undefined })),
+      }))
+    );
+  };
+
+  const handleGenerateClues = async (prompt: string) => {
+    const flatTracks = columns.flatMap((col) =>
+      col.tracks.map((t) => ({ id: t.id, title: t.title, artist: t.artist }))
+    );
+    if (flatTracks.length === 0) return;
+
+    setCluesLoading(true);
+    setCluesError(null);
+    try {
+      const res = await fetch('/api/clues', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt, tracks: flatTracks }),
+      });
+      const data: { clues?: string[]; error?: string } = await res.json();
+      if (!res.ok || !Array.isArray(data.clues)) {
+        throw new Error(data.error || 'Failed to generate clues.');
+      }
+
+      let offset = 0;
+      setColumns((prev) =>
+        prev.map((col) => ({
+          ...col,
+          tracks: col.tracks.map((t) => ({
+            ...t,
+            clue: data.clues?.[offset++] || t.clue || '',
+          })),
+        }))
+      );
+      setClueLabel(prompt);
+    } catch (err) {
+      setCluesError(err instanceof Error ? err.message : 'Failed to generate clues.');
+    } finally {
+      setCluesLoading(false);
+    }
   };
 
   const handleToggleCall = (num: number) => {
@@ -496,6 +574,13 @@ export function App() {
             onShuffleColumns={handleShuffleColumns}
             onRenameCategory={handleRenameCategory}
             onMoveTrack={handleMoveTrack}
+            onUpdateTrackClue={handleUpdateTrackClue}
+            onGenerateClues={handleGenerateClues}
+            onFillArtistClues={handleFillArtistClues}
+            onClearClues={handleClearClues}
+            cluesLoading={cluesLoading}
+            cluesError={cluesError}
+            clueLabel={clueLabel}
             playingPreviewId={playingPreviewId}
             onTogglePreview={handleTogglePreview}
           />

@@ -2,6 +2,7 @@ export interface Track {
   id: string;
   title: string;
   artist: string;
+  clue?: string;
   durationMs?: number;
   previewUrl?: string | null;
   uri?: string | null;
