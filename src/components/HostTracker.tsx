@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Dices, Pause, Play, RotateCcw, Undo2, Volume2 } from 'lucide-react';
+import { Dices, Music2, Pause, Play, RotateCcw, Undo2, Volume2 } from 'lucide-react';
 import type { CategoryColumn, NumberedTrack, Track } from '../types';
 import { getNumberedTracks } from '../utils/categorize';
 
@@ -12,6 +12,7 @@ interface HostTrackerProps {
   onResetCalls: () => void;
   playingPreviewId: string | null;
   onTogglePreview: (track: Track) => void;
+  onGoToMusic?: () => void;
 }
 
 export const HostTracker: React.FC<HostTrackerProps> = ({
@@ -23,6 +24,7 @@ export const HostTracker: React.FC<HostTrackerProps> = ({
   onResetCalls,
   playingPreviewId,
   onTogglePreview,
+  onGoToMusic,
 }) => {
   const [mobileColFilter, setMobileColFilter] = useState<number | 'all'>('all');
   const numbered = getNumberedTracks(columns);
@@ -32,8 +34,31 @@ export const HostTracker: React.FC<HostTrackerProps> = ({
 
   if (numbered.length === 0) {
     return (
-      <div className="studio-card border-dashed py-16 text-center text-sm" style={{ color: 'var(--text-secondary)' }}>
-        Load a playlist in <span className="font-bold" style={{ color: 'var(--accent)' }}>01. Categories</span> first.
+      <div className="mx-auto max-w-md">
+        <div className="studio-card space-y-4 p-8 text-center">
+          <div
+            className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl"
+            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+          >
+            <Music2 className="h-6 w-6" />
+          </div>
+          <div>
+            <h2 className="font-display text-xl font-bold">Pick your music first</h2>
+            <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
+              Choose a ready-made playlist or paste a Spotify link to start calling songs.
+            </p>
+          </div>
+          {onGoToMusic && (
+            <button
+              type="button"
+              onClick={onGoToMusic}
+              className="studio-pill-shadow inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold"
+              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
+            >
+              Go to 1. Music
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -72,7 +97,7 @@ export const HostTracker: React.FC<HostTrackerProps> = ({
               {lastTrack ? `Now Calling • ${lastTrack.categoryName}` : 'Caller Console Ready'}
             </p>
             <h2 className="font-display truncate text-xl font-bold sm:text-2xl">
-              {lastTrack ? lastTrack.title : 'Tap any song or Call Random'}
+              {lastTrack ? lastTrack.title : 'Tap Call Next Song to begin'}
             </h2>
             <p className="truncate text-sm" style={{ color: 'var(--text-secondary)' }}>
               {lastTrack
@@ -129,7 +154,7 @@ export const HostTracker: React.FC<HostTrackerProps> = ({
             }}
           >
             <Dices className="h-4 w-4" />
-            Call Random Song
+            Call Next Song
             <kbd
               className="hidden rounded px-1.5 py-0.5 font-mono text-[10px] font-bold sm:inline-block"
               style={{

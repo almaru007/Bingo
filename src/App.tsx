@@ -446,7 +446,7 @@ export function App() {
     <div className="relative min-h-screen">
       {theme === 'pro' && <Ps2Backdrop />}
       {theme === 'xmas' && <ChristmasBackdrop />}
-      {/* Editorial Masthead */}
+      {/* Clean Streamlined Header */}
       <header
         className="no-print relative z-10 border-b"
         style={{
@@ -454,57 +454,74 @@ export function App() {
           backgroundColor: 'var(--bg-surface)',
         }}
       >
-        <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            {/* Brand */}
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5">
+        <div className="mx-auto max-w-6xl px-4 py-3 sm:px-6">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            {/* Brand + Compact Theme Switcher on Mobile */}
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
                 <div
-                  className="studio-pill-shadow flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border"
+                  className="studio-pill-shadow flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border"
                   style={{
                     backgroundColor: 'var(--accent)',
                     color: 'var(--accent-contrast)',
                     borderColor: 'var(--border-strong)',
                   }}
                 >
-                  <Disc3 className="h-6 w-6" />
+                  <Disc3 className="h-5 w-5" />
                 </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h1 className="font-display text-xl font-bold tracking-tight sm:text-2xl">
-                      Music Bingo Studio
-                    </h1>
-                    <span
-                      className="font-mono-num hidden rounded-full px-2 py-0.5 text-[10px] font-bold uppercase sm:inline-block"
-                      style={{
-                        backgroundColor: 'var(--bg-muted)',
-                        color: 'var(--text-secondary)',
-                      }}
+                <h1 className="font-display text-lg font-bold tracking-tight sm:text-xl">
+                  Music Bingo
+                </h1>
+              </div>
+
+              {/* Mobile Theme Switcher */}
+              <div
+                className="flex items-center gap-1 rounded-xl border p-1 md:hidden"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  borderColor: 'var(--border-color)',
+                }}
+                title="Switch theme"
+              >
+                {THEMES.map((t) => {
+                  const active = theme === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setTheme(t.id)}
+                      aria-label={`${t.label} theme`}
+                      className="inline-flex items-center justify-center rounded-lg p-1.5 transition"
+                      style={
+                        active
+                          ? {
+                              backgroundColor: 'var(--bg-surface)',
+                              border: '1px solid var(--border-color)',
+                            }
+                          : undefined
+                      }
                     >
-                      5×12 • 1–60
-                    </span>
-                  </div>
-                  <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                    Curate 5 themed columns, call live tracks, and print custom 5×5 cards.
-                  </p>
-                </div>
+                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: t.dot }} />
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Navigation + Theme Switcher */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            {/* Plain-English 3-Step Navigation + Desktop Theme Switcher */}
+            <div className="flex items-center justify-between gap-3">
               {!playerSession && !duelCode ? (
                 <nav
-                  className="flex flex-wrap gap-1 rounded-xl border p-1"
+                  className="grid w-full grid-cols-3 gap-1 rounded-xl border p-1 md:flex md:w-auto"
                   style={{
                     backgroundColor: 'var(--bg-subtle)',
                     borderColor: 'var(--border-color)',
                   }}
                 >
                   {[
-                    { id: 'setup' as const, label: '01. Categories', icon: ListMusic },
-                    { id: 'cards' as const, label: '02. Bingo Cards', icon: Grid3X3 },
-                    { id: 'tracker' as const, label: '03. Caller Board', icon: Radio },
+                    { id: 'setup' as const, label: '1. Music', icon: ListMusic },
+                    { id: 'cards' as const, label: '2. Play', icon: Grid3X3 },
+                    { id: 'tracker' as const, label: '3. Call Songs', icon: Radio },
                   ].map(({ id, label, icon: Icon }) => {
                     const active = activeTab === id;
                     return (
@@ -512,7 +529,7 @@ export function App() {
                         key={id}
                         type="button"
                         onClick={() => setActiveTab(id)}
-                        className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition"
                         style={
                           active
                             ? {
@@ -525,8 +542,8 @@ export function App() {
                               }
                         }
                       >
-                        <Icon className="h-3.5 w-3.5" />
-                        {label}
+                        <Icon className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{label}</span>
                       </button>
                     );
                   })}
@@ -541,18 +558,18 @@ export function App() {
                     color: 'var(--text-secondary)',
                   }}
                 >
-                  Host a Game
+                  Create Your Own
                 </a>
               )}
 
-              {/* CSS Zen Garden-inspired Theme Switcher */}
+              {/* Desktop Theme Switcher */}
               <div
-                className="flex items-center gap-1 rounded-xl border p-1"
+                className="hidden items-center gap-1 rounded-xl border p-1 md:flex"
                 style={{
                   backgroundColor: 'var(--bg-subtle)',
                   borderColor: 'var(--border-color)',
                 }}
-                title="Switch visual aesthetic"
+                title="Switch theme"
               >
                 <Palette className="ml-1.5 h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
                 {THEMES.map((t) => {
@@ -577,7 +594,7 @@ export function App() {
                         className="h-2 w-2 rounded-full"
                         style={{ backgroundColor: t.dot }}
                       />
-                      <span className="hidden sm:inline">{t.label}</span>
+                      <span>{t.label}</span>
                     </button>
                   );
                 })}
@@ -588,7 +605,7 @@ export function App() {
       </header>
 
       {/* Main Content */}
-      <main className="relative z-10 mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+      <main className="relative z-10 mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-7">
         {duelCode ? (
           <DuelView
             roomCode={duelCode}
@@ -637,6 +654,10 @@ export function App() {
               setCardMode('solo');
               setActiveTab('cards');
             }}
+            onStartPrint={() => {
+              setCardMode('print');
+              setActiveTab('cards');
+            }}
             onOpenCaller={() => setActiveTab('tracker')}
           />
         )}
@@ -651,6 +672,7 @@ export function App() {
             onResetCalls={() => setCalledNumbers([])}
             playingPreviewId={playingPreviewId}
             onTogglePreview={handleTogglePreview}
+            onGoToMusic={() => setActiveTab('setup')}
           />
         )}
 
@@ -660,6 +682,7 @@ export function App() {
             playlistName={playlistName}
             theme={theme}
             initialMode={cardMode}
+            onGoToMusic={() => setActiveTab('setup')}
           />
         )}
           </>

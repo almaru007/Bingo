@@ -7,16 +7,18 @@ import {
   Link2,
   Loader2,
   LogOut,
+  Menu,
   MessageCircle,
   Pause,
   Play,
   RefreshCw,
   Send,
+  Share2,
   SkipForward,
   Star,
-  Users,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import type { BingoCard, CategoryColumn, NumberedTrack } from '../types';
 import { countBingoLines, generateBingoCard, isOneAwayFromTarget } from '../utils/bingo';
@@ -146,6 +148,7 @@ export const DuelView: React.FC<DuelViewProps> = ({
   const [connected, setConnected] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [cardOptionsOpen, setCardOptionsOpen] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [sendingChat, setSendingChat] = useState(false);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
@@ -451,18 +454,39 @@ export const DuelView: React.FC<DuelViewProps> = ({
     setJoinedName(clean);
   };
 
-  const handleCopyJoinLink = async () => {
+  const getJoinLink = () => {
     const url = new URL(window.location.href);
     url.search = '';
     url.searchParams.set('duel', roomCode);
-    const link = url.toString();
+    return url.toString();
+  };
+
+  const handleCopyJoinLink = async () => {
+    const link = getJoinLink();
     try {
       await navigator.clipboard.writeText(link);
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2200);
     } catch {
-      window.prompt('Share this Duel link:', link);
+      window.prompt('Share this game link:', link);
     }
+  };
+
+  const handleNativeShare = async () => {
+    const link = getJoinLink();
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `Join Music Bingo: ${room?.playlistName || 'Live Game'}`,
+          text: `Tap to join my live Music Bingo game!`,
+          url: link,
+        });
+        return;
+      } catch {
+        // User cancelled or share failed; fall back to copy
+      }
+    }
+    await handleCopyJoinLink();
   };
 
   const toggleCell = (r: number, c: number) => {
@@ -505,18 +529,18 @@ export const DuelView: React.FC<DuelViewProps> = ({
   if (!joinedName) {
     return (
       <div className="mx-auto max-w-md">
-        <form onSubmit={handleJoinSubmit} className="studio-card space-y-4 p-6">
+        <form onSubmit={handleJoinSubmit} className="studio-card space-y-5 p-6">
           <div>
             <p
               className="text-[11px] font-bold tracking-widest uppercase"
               style={{ color: 'var(--accent)' }}
             >
-              Live Music Bingo Duel • Room #{room.code}
+              You&apos;re Invited • Room #{room.code}
             </p>
             <h2 className="font-display mt-1 text-2xl font-bold">{room.playlistName}</h2>
-            <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
-              {room.players.length} {room.players.length === 1 ? 'player' : 'players'} in room.
-              Enter your nickname to get your card and hear the songs live in sync!
+            <p className="mt-1.5 text-sm" style={{ color: 'var(--text-secondary)' }}>
+              {room.players.length} {room.players.length === 1 ? 'player is' : 'players are'} already here.
+              Enter your name below to get your bingo card and hear the music live.
             </p>
           </div>
 
@@ -525,16 +549,16 @@ export const DuelView: React.FC<DuelViewProps> = ({
               className="mb-1.5 block text-xs font-bold uppercase"
               style={{ color: 'var(--text-muted)' }}
             >
-              Your Nickname
+              What&apos;s your name?
             </label>
             <input
               type="text"
               value={nicknameInput}
               onChange={(e) => setNicknameInput(e.target.value)}
-              placeholder="e.g. Dad, Alex, Sarah..."
+              placeholder="e.g. Grandpa, Dad, Alex..."
               maxLength={24}
               autoFocus
-              className="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none"
+              className="w-full rounded-xl border px-4 py-3 text-base focus:outline-none"
               style={{
                 backgroundColor: 'var(--bg-subtle)',
                 borderColor: 'var(--border-color)',
@@ -545,11 +569,11 @@ export const DuelView: React.FC<DuelViewProps> = ({
 
           <button
             type="submit"
-            className="studio-pill-shadow inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold transition hover:opacity-90"
+            className="studio-pill-shadow inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-base font-bold transition hover:opacity-90"
             style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
           >
-            <Volume2 className="h-4 w-4" />
-            Join Duel & Enable Audio
+            <Volume2 className="h-5 w-5" />
+            Join Game &amp; Turn On Sound
           </button>
         </form>
       </div>
@@ -559,22 +583,62 @@ export const DuelView: React.FC<DuelViewProps> = ({
   const currentTrack = room.currentTrack;
 
   return (
-    <div className="mx-auto max-w-xl space-y-4">
+    <div className="mx-auto max-w-xl space-y-3.5">
+      {/* Unmissable Invite Card for Host Before First Song Starts */}
+      {isHost && room.currentIndex < 0 && (
+        <section
+          className="studio-card space-y-3 p-4 sm:p-5"
+          style={{
+            borderColor: 'var(--accent)',
+            backgroundColor: 'var(--bg-surface)',
+          }}
+        >
+          <div>
+            <p className="text-[11px] font-bold tracking-widest uppercase" style={{ color: 'var(--accent)' }}>
+              Step 1 — Invite Your Players
+            </p>
+            <p className="mt-0.5 text-sm" style={{ color: 'var(--text-secondary)' }}>
+              Send this link to everyone playing. Once their names appear below, tap <strong>Start Playing</strong>!
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={handleNativeShare}
+              className="studio-pill-shadow inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold"
+              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
+            >
+              <Share2 className="h-4 w-4" />
+              Share Link
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyJoinLink}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold"
+              style={{
+                backgroundColor: copiedLink ? 'var(--accent-soft)' : 'var(--bg-subtle)',
+                borderColor: copiedLink ? 'var(--accent)' : 'var(--border-color)',
+                color: copiedLink ? 'var(--accent)' : 'var(--text-primary)',
+              }}
+            >
+              {copiedLink ? <Check className="h-4 w-4" /> : <Link2 className="h-4 w-4" />}
+              {copiedLink ? 'Copied!' : 'Copy Link'}
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Live Room Header & Playback Sync Bar */}
       <section className="studio-card space-y-3 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3" style={{ borderColor: 'var(--border-color)' }}>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span
               className="h-2.5 w-2.5 rounded-full"
               style={{ backgroundColor: connected ? '#22c55e' : '#f59e0b' }}
               title={connected ? 'Live synced' : 'Reconnecting...'}
             />
             <span className="font-mono-num text-xs font-bold uppercase" style={{ color: 'var(--accent)' }}>
-              Duel Room #{room.code}
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ backgroundColor: 'var(--bg-muted)', color: 'var(--text-secondary)' }}>
-              <Users className="h-3 w-3" />
-              {room.players.length}
+              Room #{room.code}
             </span>
             <span
               className="rounded-full px-2.5 py-0.5 text-[11px] font-bold"
@@ -592,7 +656,8 @@ export const DuelView: React.FC<DuelViewProps> = ({
             <button
               type="button"
               onClick={handleCopyJoinLink}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition"
+              title="Copy invite link"
+              className="inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition"
               style={{
                 backgroundColor: copiedLink ? 'var(--accent-soft)' : 'var(--bg-subtle)',
                 borderColor: copiedLink ? 'var(--accent)' : 'var(--border-color)',
@@ -600,7 +665,7 @@ export const DuelView: React.FC<DuelViewProps> = ({
               }}
             >
               {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
-              {copiedLink ? 'Copied!' : 'Copy Invite Link'}
+              {copiedLink ? 'Copied!' : 'Invite'}
             </button>
 
             <button
@@ -762,7 +827,10 @@ export const DuelView: React.FC<DuelViewProps> = ({
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => sendControl(room.isPlaying ? 'pause' : 'play')}
+                onClick={() => {
+                  unlockPersistentAudio();
+                  sendControl(room.isPlaying ? 'pause' : 'play');
+                }}
                 className="studio-pill-shadow inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold"
                 style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
               >
@@ -1059,66 +1127,88 @@ export const DuelView: React.FC<DuelViewProps> = ({
           </div>
 
           <div
-            className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-[11px] font-semibold"
-            style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}
+            className="mt-3.5 border-t pt-3"
+            style={{ borderColor: 'var(--border-color)' }}
           >
-            <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex cursor-pointer items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={showNumbers}
-                onChange={(e) => setShowNumbers(e.target.checked)}
-                className="h-3.5 w-3.5 rounded"
-                style={{ accentColor: 'var(--accent)' }}
-              />
-              Numbers
-            </label>
-            <label className="inline-flex cursor-pointer items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={showSongTitles}
-                onChange={(e) => setShowSongTitles(e.target.checked)}
-                className="h-3.5 w-3.5 rounded"
-                style={{ accentColor: 'var(--accent)' }}
-              />
-              Titles
-            </label>
-            {room.columns.some((c) => c.tracks.some((t) => Boolean(t.clue?.trim()))) && (
-              <label className="inline-flex cursor-pointer items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={showClues}
-                  onChange={(e) => setShowClues(e.target.checked)}
-                  className="h-3.5 w-3.5 rounded"
-                  style={{ accentColor: 'var(--accent)' }}
-                />
-                Clues
-              </label>
-            )}
-            <label className="inline-flex cursor-pointer items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={showCategories}
-                onChange={(e) => setShowCategories(e.target.checked)}
-                className="h-3.5 w-3.5 rounded"
-                style={{ accentColor: 'var(--accent)' }}
-              />
-              Categories
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setCardOptionsOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition hover:opacity-80"
+                style={{
+                  backgroundColor: cardOptionsOpen ? 'var(--accent-soft)' : 'var(--bg-subtle)',
+                  borderColor: cardOptionsOpen ? 'var(--accent)' : 'var(--border-color)',
+                  color: cardOptionsOpen ? 'var(--accent)' : 'var(--text-secondary)',
+                }}
+              >
+                {cardOptionsOpen ? <X className="h-3.5 w-3.5" /> : <Menu className="h-3.5 w-3.5" />}
+                Card Options
+              </button>
+
+              <button
+                type="button"
+                onClick={handleRegenerateCard}
+                className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition hover:opacity-80"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  borderColor: 'var(--border-color)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <RefreshCw className="h-3 w-3" />
+                New Card
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={handleRegenerateCard}
-              className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition hover:opacity-80"
-              style={{
-                backgroundColor: 'var(--bg-subtle)',
-                borderColor: 'var(--border-color)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              <RefreshCw className="h-3 w-3" />
-              New Card
-            </button>
+
+            {cardOptionsOpen && (
+              <div
+                className="mt-2.5 flex flex-wrap items-center gap-3 border-t pt-2.5 text-xs font-semibold"
+                style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}
+              >
+                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={showNumbers}
+                    onChange={(e) => setShowNumbers(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded"
+                    style={{ accentColor: 'var(--accent)' }}
+                  />
+                  Numbers
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={showSongTitles}
+                    onChange={(e) => setShowSongTitles(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded"
+                    style={{ accentColor: 'var(--accent)' }}
+                  />
+                  Titles
+                </label>
+                {room.columns.some((c) => c.tracks.some((t) => Boolean(t.clue?.trim()))) && (
+                  <label className="inline-flex cursor-pointer items-center gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={showClues}
+                      onChange={(e) => setShowClues(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded"
+                      style={{ accentColor: 'var(--accent)' }}
+                    />
+                    Clues
+                  </label>
+                )}
+                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={showCategories}
+                    onChange={(e) => setShowCategories(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded"
+                    style={{ accentColor: 'var(--accent)' }}
+                  />
+                  Categories
+                </label>
+              </div>
+            )}
           </div>
         </div>
       )}

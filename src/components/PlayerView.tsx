@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Award, RefreshCw, RotateCcw, Star } from 'lucide-react';
+import { Award, Menu, RefreshCw, RotateCcw, Star, X } from 'lucide-react';
 import type { BingoCard } from '../types';
 import { hasBingoWin } from '../utils/bingo';
 import {
@@ -27,6 +27,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({ session }) => {
   const [showTitles, setShowTitles] = useState(session.showSongTitles);
   const [showClues, setShowClues] = useState(session.showClues);
   const [showCategories, setShowCategories] = useState(session.showCategories);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [state, setState] = useState<StoredPlayerState>(() => {
     try {
       const raw = localStorage.getItem(session.sessionKey);
@@ -227,99 +228,118 @@ export const PlayerView: React.FC<PlayerViewProps> = ({ session }) => {
           )}
         </div>
 
-        {/* Footer Actions */}
+        {/* Clean Footer Actions + Collapsible Display Options */}
         <div
-          className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-xs"
+          className="mt-4 border-t pt-3.5 text-xs"
           style={{ borderColor: 'var(--border-color)' }}
         >
-          <div className="flex flex-wrap items-center gap-3">
-            <span style={{ color: 'var(--text-muted)' }}>
-              Tap numbers as they are called. Saved automatically.
-            </span>
-            <label
-              className="inline-flex cursor-pointer items-center gap-1.5 font-semibold"
-              style={{ color: 'var(--text-primary)' }}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setOptionsOpen((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 font-bold transition hover:opacity-80"
+              style={{
+                backgroundColor: optionsOpen ? 'var(--accent-soft)' : 'var(--bg-subtle)',
+                borderColor: optionsOpen ? 'var(--accent)' : 'var(--border-color)',
+                color: optionsOpen ? 'var(--accent)' : 'var(--text-secondary)',
+              }}
             >
-              <input
-                type="checkbox"
-                checked={showCategories}
-                onChange={(e) => setShowCategories(e.target.checked)}
-                className="h-3.5 w-3.5 rounded"
-                style={{ accentColor: 'var(--accent)' }}
-              />
-              Show Categories
-            </label>
-            <label
-              className="inline-flex cursor-pointer items-center gap-1.5 font-semibold"
-              style={{ color: 'var(--text-primary)' }}
+              {optionsOpen ? <X className="h-3.5 w-3.5" /> : <Menu className="h-3.5 w-3.5" />}
+              Options
+            </button>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleClearMarks}
+                className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 font-semibold transition hover:opacity-80"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  borderColor: 'var(--border-color)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Clear
+              </button>
+              <button
+                type="button"
+                onClick={handleNewCard}
+                className="studio-pill-shadow inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-bold transition hover:opacity-90"
+                style={{
+                  backgroundColor: 'var(--accent)',
+                  color: 'var(--accent-contrast)',
+                }}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                New Card
+              </button>
+            </div>
+          </div>
+
+          {optionsOpen && (
+            <div
+              className="mt-3 flex flex-wrap items-center gap-3 border-t pt-3"
+              style={{ borderColor: 'var(--border-color)' }}
             >
-              <input
-                type="checkbox"
-                checked={showNumbers}
-                onChange={(e) => setShowNumbers(e.target.checked)}
-                className="h-3.5 w-3.5 rounded"
-                style={{ accentColor: 'var(--accent)' }}
-              />
-              Show Numbers
-            </label>
-            {session.clues.length > 0 && (
               <label
                 className="inline-flex cursor-pointer items-center gap-1.5 font-semibold"
                 style={{ color: 'var(--text-primary)' }}
               >
                 <input
                   type="checkbox"
-                  checked={showClues}
-                  onChange={(e) => setShowClues(e.target.checked)}
+                  checked={showCategories}
+                  onChange={(e) => setShowCategories(e.target.checked)}
                   className="h-3.5 w-3.5 rounded"
                   style={{ accentColor: 'var(--accent)' }}
                 />
-                Show Clues
+                Categories
               </label>
-            )}
-            {session.songs.length > 0 && (
               <label
                 className="inline-flex cursor-pointer items-center gap-1.5 font-semibold"
                 style={{ color: 'var(--text-primary)' }}
               >
                 <input
                   type="checkbox"
-                  checked={showTitles}
-                  onChange={(e) => setShowTitles(e.target.checked)}
+                  checked={showNumbers}
+                  onChange={(e) => setShowNumbers(e.target.checked)}
                   className="h-3.5 w-3.5 rounded"
                   style={{ accentColor: 'var(--accent)' }}
                 />
-                Show Song Titles
+                Numbers
               </label>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleClearMarks}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 font-semibold transition hover:opacity-80"
-              style={{
-                backgroundColor: 'var(--bg-subtle)',
-                borderColor: 'var(--border-color)',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Clear
-            </button>
-            <button
-              type="button"
-              onClick={handleNewCard}
-              className="studio-pill-shadow inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-bold transition hover:opacity-90"
-              style={{
-                backgroundColor: 'var(--accent)',
-                color: 'var(--accent-contrast)',
-              }}
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              New Card
-            </button>
-          </div>
+              {session.clues.length > 0 && (
+                <label
+                  className="inline-flex cursor-pointer items-center gap-1.5 font-semibold"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={showClues}
+                    onChange={(e) => setShowClues(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded"
+                    style={{ accentColor: 'var(--accent)' }}
+                  />
+                  Clues
+                </label>
+              )}
+              {session.songs.length > 0 && (
+                <label
+                  className="inline-flex cursor-pointer items-center gap-1.5 font-semibold"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={showTitles}
+                    onChange={(e) => setShowTitles(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded"
+                    style={{ accentColor: 'var(--accent)' }}
+                  />
+                  Song Titles
+                </label>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

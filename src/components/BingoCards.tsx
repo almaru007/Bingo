@@ -2,17 +2,21 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Check,
+  ChevronDown,
+  ChevronUp,
   Eye,
   EyeOff,
   Headphones,
   Link2,
   Loader2,
   Menu,
+  Music2,
   Pause,
   Play,
   Printer,
   RefreshCw,
   SkipForward,
+  SlidersHorizontal,
   Sparkles,
   Star,
   Users,
@@ -29,19 +33,25 @@ interface BingoCardsProps {
   playlistName: string;
   theme: 'vinyl' | '90s' | 'pro' | 'xmas';
   initialMode?: 'duel' | 'solo' | 'print';
+  onGoToMusic?: () => void;
 }
+
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
 export const BingoCards: React.FC<BingoCardsProps> = ({
   columns,
   playlistName,
   theme,
   initialMode = 'duel',
+  onGoToMusic,
 }) => {
   const [mode, setMode] = useState<'duel' | 'solo' | 'print'>(initialMode);
 
   useEffect(() => {
     setMode(initialMode);
   }, [initialMode]);
+
   const [hostNickname, setHostNickname] = useState(() => {
     try {
       return localStorage.getItem('music-bingo-duel-name') || '';
@@ -52,6 +62,8 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
   const [duelRoom, setDuelRoom] = useState<{ code: string; hostSecret: string } | null>(null);
   const [creatingDuel, setCreatingDuel] = useState(false);
   const [duelError, setDuelError] = useState<string | null>(null);
+  const [duelSettingsOpen, setDuelSettingsOpen] = useState(false);
+
   const [includeFree, setIncludeFree] = useState(true);
   const [showNumbers, setShowNumbers] = useState(true);
   const [showSongTitles, setShowSongTitles] = useState(true);
@@ -62,7 +74,6 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
   const [showClues, setShowClues] = useState(hasAnyClues);
   const [showCategories, setShowCategories] = useState(false);
 
-  // Auto-switch to Show Clues when clues are generated/added
   useEffect(() => {
     if (hasAnyClues) {
       setShowClues(true);
@@ -71,11 +82,12 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
       setShowClues(false);
     }
   }, [hasAnyClues]);
+
   const [deckCount, setDeckCount] = useState(8);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [soloOptionsOpen, setSoloOptionsOpen] = useState(false);
 
-  // Solo mode state (all self-contained on the bingo card page)
+  // Solo mode state (using one persistent <audio> element for reliable mobile autoplay)
   const numberedTracks = useMemo(() => getNumberedTracks(columns), [columns]);
   const playableQueueSource = useMemo(() => {
     const withPreview = numberedTracks.filter((t) => Boolean(t.previewUrl));
@@ -91,8 +103,6 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
   autoPlayNextRef.current = autoPlayNext;
   const soloQueueRef = useRef(soloQueue);
   soloQueueRef.current = soloQueue;
-  const soloIndexRef = useRef(soloIndex);
-  soloIndexRef.current = soloIndex;
 
   const [interactiveCard, setInteractiveCard] = useState<BingoCard>(() =>
     generateBingoCard(columns, 1, includeFree)
@@ -108,32 +118,36 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
 
   const totalSongs = columns.reduce((sum, c) => sum + c.tracks.length, 0);
 
+  const ensureSoloAudio = () => {
+    if (!soloAudioRef.current) {
+      const el = new Audio();
+      el.preload = 'auto';
+      el.setAttribute('playsinline', 'true');
+      soloAudioRef.current = el;
+    }
+    return soloAudioRef.current;
+  };
+
   const stopSoloAudio = () => {
     if (soloAudioRef.current) {
       soloAudioRef.current.pause();
       soloAudioRef.current.onended = null;
-      soloAudioRef.current = null;
     }
     setSoloPlaying(false);
   };
 
   const playSoloTrackAt = (queue: NumberedTrack[], idx: number) => {
-    if (soloAudioRef.current) {
-      soloAudioRef.current.pause();
-      soloAudioRef.current.onended = null;
-      soloAudioRef.current = null;
-    }
     const track = queue[idx];
     if (!track) {
-      setSoloPlaying(false);
+      stopSoloAudio();
       return;
     }
     setSoloIndex(idx);
     if (!track.previewUrl) {
-      setSoloPlaying(false);
+      stopSoloAudio();
       return;
     }
-    const audio = new Audio(track.previewUrl);
+    const audio = ensureSoloAudio();
     audio.onended = () => {
       if (autoPlayNextRef.current && idx + 1 < soloQueueRef.current.length) {
         playSoloTrackAt(soloQueueRef.current, idx + 1);
@@ -141,11 +155,12 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
         setSoloPlaying(false);
       }
     };
+    audio.src = track.previewUrl;
+    audio.load();
     audio
       .play()
       .then(() => setSoloPlaying(true))
       .catch(() => setSoloPlaying(false));
-    soloAudioRef.current = audio;
   };
 
   const handleSoloPlayPause = () => {
@@ -155,13 +170,18 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
       setSoloQueue(queue);
     }
     if (soloIndex < 0) {
+      // Unlock single persistent audio element inside user tap
+      const el = ensureSoloAudio();
+      if (!el.src) {
+        el.src = SILENT_WAV_DATA_URI;
+      }
       playSoloTrackAt(queue, 0);
       return;
     }
     if (soloPlaying) {
       soloAudioRef.current?.pause();
       setSoloPlaying(false);
-    } else if (soloAudioRef.current) {
+    } else if (soloAudioRef.current && soloAudioRef.current.src) {
       soloAudioRef.current
         .play()
         .then(() => setSoloPlaying(true))
@@ -200,7 +220,6 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
     );
   };
 
-  // Stop solo audio if leaving solo mode or unmounting
   useEffect(() => {
     if (mode !== 'solo') {
       stopSoloAudio();
@@ -215,14 +234,12 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
     };
   }, []);
 
-  // Reset solo queue when playlist changes
   useEffect(() => {
     stopSoloAudio();
     setSoloQueue(shuffleArray(playableQueueSource));
     setSoloIndex(-1);
   }, [playableQueueSource]);
 
-  // Allow Right Arrow / Media Next key to skip to next song in Solo Mode
   useEffect(() => {
     if (mode !== 'solo') return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -262,8 +279,31 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
 
   if (totalSongs === 0) {
     return (
-      <div className="studio-card border-dashed py-16 text-center text-sm" style={{ color: 'var(--text-secondary)' }}>
-        Load a playlist in <span className="font-bold" style={{ color: 'var(--accent)' }}>01. Categories</span> first.
+      <div className="mx-auto max-w-md">
+        <div className="studio-card space-y-4 p-8 text-center">
+          <div
+            className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl"
+            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+          >
+            <Music2 className="h-6 w-6" />
+          </div>
+          <div>
+            <h2 className="font-display text-xl font-bold">Pick your music first</h2>
+            <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
+              Choose a ready-made playlist or paste a Spotify link to start playing.
+            </p>
+          </div>
+          {onGoToMusic && (
+            <button
+              type="button"
+              onClick={onGoToMusic}
+              className="studio-pill-shadow inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold"
+              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
+            >
+              Go to 1. Music
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -279,15 +319,6 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
     if (mode === 'solo' && autoPlayNext && !wasMarked && !cell?.isFree) {
       handleSoloNext();
     }
-  };
-
-  const regenerateInteractive = () => {
-    setInteractiveCard(generateBingoCard(columns, interactiveCard.cardNumber + 1, includeFree));
-    setMarked(
-      Array.from({ length: 5 }, (_, r) =>
-        Array.from({ length: 5 }, (__, c) => includeFree && r === 2 && c === 2)
-      )
-    );
   };
 
   const handleCopyShareLink = async () => {
@@ -306,7 +337,7 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2200);
     } catch {
-      window.prompt('Copy this player link:', shareUrl);
+      window.prompt('Copy this card link:', shareUrl);
     }
   };
 
@@ -336,482 +367,413 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not create Duel room.');
+      if (!res.ok) throw new Error(data.error || 'Could not create game room.');
       setDuelRoom({ code: data.code, hostSecret: data.hostSecret });
     } catch (err) {
-      setDuelError(err instanceof Error ? err.message : 'Could not create Duel room.');
+      setDuelError(err instanceof Error ? err.message : 'Could not create game room.');
     } finally {
       setCreatingDuel(false);
     }
   };
 
-  return (
-    <div className="space-y-6">
-      {/* Controls (collapsible hamburger drawer on mobile) */}
-      <section className="no-print studio-card p-3 sm:px-5 sm:py-4">
-        {/* Mobile compact hamburger bar */}
-        <div className="flex items-center justify-between sm:hidden">
-          <span className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>
-            {mode === 'duel'
-              ? 'Duel Mode'
-              : mode === 'solo'
-              ? 'Solo Mode'
-              : 'Batch Print'}
-          </span>
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen((v) => !v)}
-            aria-label="Toggle card options"
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition"
-            style={{
-              backgroundColor: 'var(--bg-subtle)',
-              borderColor: 'var(--border-color)',
-              color: 'var(--text-primary)',
-            }}
-          >
-            {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-            {mobileMenuOpen ? 'Close' : 'Options'}
-          </button>
-        </div>
+  const renderCardOptionCheckboxes = () => (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+      <label className="inline-flex cursor-pointer items-center gap-1.5">
+        <input
+          type="checkbox"
+          checked={includeFree}
+          onChange={(e) => setIncludeFree(e.target.checked)}
+          className="h-4 w-4 rounded"
+          style={{ accentColor: 'var(--accent)' }}
+        />
+        FREE Center
+      </label>
+      <label className="inline-flex cursor-pointer items-center gap-1.5">
+        <input
+          type="checkbox"
+          checked={showNumbers}
+          onChange={(e) => setShowNumbers(e.target.checked)}
+          className="h-4 w-4 rounded"
+          style={{ accentColor: 'var(--accent)' }}
+        />
+        Numbers
+      </label>
+      <label className="inline-flex cursor-pointer items-center gap-1.5">
+        <input
+          type="checkbox"
+          checked={showSongTitles}
+          onChange={(e) => setShowSongTitles(e.target.checked)}
+          className="h-4 w-4 rounded"
+          style={{ accentColor: 'var(--accent)' }}
+        />
+        Song Titles
+      </label>
+      {hasAnyClues && (
+        <label className="inline-flex cursor-pointer items-center gap-1.5">
+          <input
+            type="checkbox"
+            checked={showClues}
+            onChange={(e) => setShowClues(e.target.checked)}
+            className="h-4 w-4 rounded"
+            style={{ accentColor: 'var(--accent)' }}
+          />
+          Clues
+        </label>
+      )}
+      <label className="inline-flex cursor-pointer items-center gap-1.5">
+        <input
+          type="checkbox"
+          checked={showCategories}
+          onChange={(e) => setShowCategories(e.target.checked)}
+          className="h-4 w-4 rounded"
+          style={{ accentColor: 'var(--accent)' }}
+        />
+        Categories
+      </label>
+    </div>
+  );
 
+  // When inside an active Live Room, hide the mode switcher & redundant checkboxes completely!
+  if (mode === 'duel' && duelRoom) {
+    return (
+      <DuelView
+        roomCode={duelRoom.code}
+        isHost
+        hostSecret={duelRoom.hostSecret}
+        initialName={hostNickname.trim() || 'Host'}
+        onLeave={() => setDuelRoom(null)}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Clean Mode Switcher (3 Plain-English Modes) */}
+      <div className="no-print flex justify-center">
         <div
-          className={`${
-            mobileMenuOpen ? 'mt-3 flex border-t pt-3' : 'hidden'
-          } flex-col gap-3 sm:mt-0 sm:flex sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:border-t-0 sm:pt-0`}
-          style={{ borderColor: 'var(--border-color)' }}
-        >
-        <div
-          className="inline-flex rounded-xl border p-1 text-xs font-bold"
+          className="grid w-full max-w-lg grid-cols-3 gap-1 rounded-2xl border p-1 text-xs font-bold"
           style={{
-            backgroundColor: 'var(--bg-subtle)',
+            backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-color)',
           }}
         >
           <button
             type="button"
             onClick={() => setMode('duel')}
-            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition sm:px-3.5"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 transition"
             style={
               mode === 'duel'
-                ? { backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }
+                ? { backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)', boxShadow: 'var(--shadow-pop)' }
                 : { color: 'var(--text-secondary)' }
             }
           >
-            <Users className="h-3.5 w-3.5" />
-            Duel Mode
+            <Users className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Play Together</span>
           </button>
           <button
             type="button"
             onClick={() => setMode('solo')}
-            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition sm:px-3.5"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 transition"
             style={
               mode === 'solo'
-                ? { backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }
+                ? { backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)', boxShadow: 'var(--shadow-pop)' }
                 : { color: 'var(--text-secondary)' }
             }
           >
-            <Headphones className="h-3.5 w-3.5" />
-            Solo Mode
+            <Headphones className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Play Solo</span>
           </button>
           <button
             type="button"
             onClick={() => setMode('print')}
-            className="rounded-lg px-3 py-1.5 transition sm:px-3.5"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 transition"
             style={
               mode === 'print'
-                ? { backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }
+                ? { backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)', boxShadow: 'var(--shadow-pop)' }
                 : { color: 'var(--text-secondary)' }
             }
           >
-            Batch Print
+            <Printer className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Print Cards</span>
           </button>
         </div>
+      </div>
 
-        <div className="flex flex-wrap items-center gap-4 text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
-          <label className="inline-flex cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              checked={includeFree}
-              onChange={(e) => setIncludeFree(e.target.checked)}
-              className="h-4 w-4 rounded"
-              style={{ accentColor: 'var(--accent)' }}
-            />
-            Center FREE Space
-          </label>
+      {/* MODE 1: PLAY TOGETHER (Live Synced Room) */}
+      {mode === 'duel' && (
+        <div className="mx-auto max-w-md space-y-4">
+          <form onSubmit={handleCreateDuel} className="studio-card space-y-4 p-5 sm:p-6">
+            <div>
+              <p
+                className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-widest uppercase"
+                style={{ color: 'var(--accent)' }}
+              >
+                <Users className="h-3.5 w-3.5" />
+                Live Synced Game • {playlistName}
+              </p>
+              <h3 className="font-display mt-1 text-2xl font-bold">
+                Start a Room for Everyone
+              </h3>
+              <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
+                You&apos;ll get one invite link to text or share. Everyone gets their own card (including you) and hears each song at the same time.
+              </p>
+            </div>
 
-          <label className="inline-flex cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              checked={showNumbers}
-              onChange={(e) => setShowNumbers(e.target.checked)}
-              className="h-4 w-4 rounded"
-              style={{ accentColor: 'var(--accent)' }}
-            />
-            Show Numbers
-          </label>
-
-          <label className="inline-flex cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              checked={showSongTitles}
-              onChange={(e) => setShowSongTitles(e.target.checked)}
-              className="h-4 w-4 rounded"
-              style={{ accentColor: 'var(--accent)' }}
-            />
-            Show Song Titles
-          </label>
-
-          {hasAnyClues && (
-            <label className="inline-flex cursor-pointer items-center gap-2">
+            <div>
+              <label
+                className="mb-1.5 block text-xs font-bold uppercase"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                Your Name
+              </label>
               <input
-                type="checkbox"
-                checked={showClues}
-                onChange={(e) => setShowClues(e.target.checked)}
-                className="h-4 w-4 rounded"
-                style={{ accentColor: 'var(--accent)' }}
+                type="text"
+                value={hostNickname}
+                onChange={(e) => setHostNickname(e.target.value)}
+                placeholder="e.g. Grandpa, Dad, Alex..."
+                maxLength={24}
+                className="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  borderColor: 'var(--border-color)',
+                  color: 'var(--text-primary)',
+                }}
               />
-              Show Clues
-            </label>
-          )}
+            </div>
 
-          <label className="inline-flex cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              checked={showCategories}
-              onChange={(e) => setShowCategories(e.target.checked)}
-              className="h-4 w-4 rounded"
-              style={{ accentColor: 'var(--accent)' }}
-            />
-            Show Categories
-          </label>
+            {/* Optional Card Settings Accordion */}
+            <div className="rounded-xl border px-3.5 py-2.5" style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-color)' }}>
+              <button
+                type="button"
+                onClick={() => setDuelSettingsOpen((v) => !v)}
+                className="flex w-full items-center justify-between text-xs font-bold"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  Card Display Settings (Optional)
+                </span>
+                {duelSettingsOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+              </button>
+              {duelSettingsOpen && <div className="mt-3 border-t pt-3" style={{ borderColor: 'var(--border-color)' }}>{renderCardOptionCheckboxes()}</div>}
+            </div>
 
-          <button
-            type="button"
-            onClick={handleCopyShareLink}
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 font-bold transition hover:opacity-85"
-            style={{
-              backgroundColor: copiedLink ? 'var(--accent-soft)' : 'var(--bg-subtle)',
-              borderColor: copiedLink ? 'var(--accent)' : 'var(--border-color)',
-              color: copiedLink ? 'var(--accent)' : 'var(--text-primary)',
-            }}
-          >
-            {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
-            {copiedLink ? 'Player Link Copied!' : 'Copy Player Link'}
-          </button>
+            {duelError && (
+              <div
+                className="rounded-xl border px-3.5 py-2 text-xs font-medium"
+                style={{
+                  backgroundColor: 'var(--accent-soft)',
+                  borderColor: 'var(--accent)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                {duelError}
+              </div>
+            )}
 
-          {mode === 'duel' ? null : mode === 'solo' ? (
             <button
-              type="button"
-              onClick={handleSoloReset}
-              className="studio-pill-shadow inline-flex items-center gap-1.5 rounded-xl px-4 py-2 font-bold transition hover:opacity-90"
+              type="submit"
+              disabled={creatingDuel}
+              className="studio-pill-shadow inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-bold transition hover:opacity-90 disabled:opacity-50"
               style={{
                 backgroundColor: 'var(--accent)',
                 color: 'var(--accent-contrast)',
               }}
             >
-              <RefreshCw className="h-3.5 w-3.5" />
-              New Solo Game
-            </button>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={deckCount}
-                onChange={(e) => setDeckCount(Number(e.target.value))}
-                className="rounded-xl border px-3 py-2 text-xs font-semibold focus:outline-none"
-                style={{
-                  backgroundColor: 'var(--bg-subtle)',
-                  borderColor: 'var(--border-color)',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                <option value={4}>4 Cards</option>
-                <option value={8}>8 Cards</option>
-                <option value={12}>12 Cards</option>
-                <option value={24}>24 Cards</option>
-              </select>
-              <button
-                type="button"
-                onClick={() => setPrintDeck(generateBingoDeck(columns, deckCount, includeFree))}
-                className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 font-semibold transition hover:opacity-80"
-                style={{
-                  backgroundColor: 'var(--bg-subtle)',
-                  borderColor: 'var(--border-color)',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-                Regenerate
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="studio-pill-shadow inline-flex items-center gap-1.5 rounded-xl px-4 py-2 font-bold transition hover:opacity-90"
-                style={{
-                  backgroundColor: 'var(--accent)',
-                  color: 'var(--accent-contrast)',
-                }}
-              >
-                <Printer className="h-3.5 w-3.5" />
-                Print / Save PDF
-              </button>
-            </div>
-          )}
-        </div>
-        </div>
-      </section>
-
-      {/* Live Remote Duel Mode */}
-      {mode === 'duel' && (
-        duelRoom ? (
-          <DuelView
-            roomCode={duelRoom.code}
-            isHost
-            hostSecret={duelRoom.hostSecret}
-            initialName={hostNickname.trim() || 'Host'}
-            onLeave={() => setDuelRoom(null)}
-          />
-        ) : (
-          <div className="mx-auto max-w-md space-y-4">
-            <form onSubmit={handleCreateDuel} className="studio-card space-y-4 p-5 sm:p-6">
-              <div>
-                <p
-                  className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-widest uppercase"
-                  style={{ color: 'var(--accent)' }}
-                >
-                  <Users className="h-3.5 w-3.5" />
-                  Live Remote Duel Mode
-                </p>
-                <h3 className="font-display mt-1 text-xl font-bold sm:text-2xl">
-                  Host a Synced Game
-                </h3>
-                <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                  Play head-to-head with anyone in another location. Everyone gets their own random
-                  5×5 bingo card (including you!) and hears the exact same song at the exact same
-                  time.
-                </p>
-              </div>
-
-              <div>
-                <label
-                  className="mb-1.5 block text-[11px] font-bold uppercase"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  Your Nickname
-                </label>
-                <input
-                  type="text"
-                  value={hostNickname}
-                  onChange={(e) => setHostNickname(e.target.value)}
-                  placeholder="e.g. Alex, Host..."
-                  maxLength={24}
-                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm focus:outline-none"
-                  style={{
-                    backgroundColor: 'var(--bg-subtle)',
-                    borderColor: 'var(--border-color)',
-                    color: 'var(--text-primary)',
-                  }}
-                />
-              </div>
-
-              {duelError && (
-                <div
-                  className="rounded-xl border px-3 py-2 text-xs font-medium"
-                  style={{
-                    backgroundColor: 'var(--accent-soft)',
-                    borderColor: 'var(--accent)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  {duelError}
-                </div>
+              {creatingDuel ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Users className="h-4 w-4" />
               )}
-
-              <button
-                type="submit"
-                disabled={creatingDuel}
-                className="studio-pill-shadow inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold transition hover:opacity-90 disabled:opacity-50"
-                style={{
-                  backgroundColor: 'var(--accent)',
-                  color: 'var(--accent-contrast)',
-                }}
-              >
-                {creatingDuel ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Users className="h-4 w-4" />
-                )}
-                {creatingDuel ? 'Creating Room...' : 'Create Duel Room'}
-              </button>
-            </form>
-          </div>
-        )
+              {creatingDuel ? 'Starting Room...' : 'Start Room & Get Invite Link'}
+            </button>
+          </form>
+        </div>
       )}
 
-      {/* Solo Mode */}
+      {/* MODE 2: PLAY SOLO */}
       {mode === 'solo' && (
-        <div className="mx-auto max-w-xl space-y-4">
-          {mode === 'solo' && (
-            <section className="studio-card space-y-3.5 p-4 sm:p-5">
-              {/* Now Playing Row */}
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  <div
-                    className={`font-mono-num flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border text-lg font-extrabold ${
-                      revealNowPlaying && currentSoloTrack
-                        ? `cat-accent-${currentSoloTrack.categoryIndex}`
-                        : ''
-                    }`}
-                    style={
-                      revealNowPlaying && currentSoloTrack
-                        ? {
-                            backgroundColor: 'var(--cat-color)',
-                            color: 'var(--cat-contrast)',
-                            borderColor: 'var(--border-strong)',
-                          }
-                        : {
-                            backgroundColor: 'var(--bg-muted)',
-                            color: 'var(--text-muted)',
-                            borderColor: 'var(--border-color)',
-                          }
-                    }
-                  >
-                    {revealNowPlaying && currentSoloTrack
-                      ? String(currentSoloTrack.number).padStart(2, '0')
-                      : '?'}
-                  </div>
-
-                  <div className="min-w-0">
-                    <p
-                      className="text-[10px] font-bold tracking-widest uppercase"
-                      style={{ color: 'var(--accent)' }}
-                    >
-                      {soloIndex < 0
-                        ? 'Solo Mode Ready'
-                        : `Track ${soloIndex + 1} of ${soloQueue.length}${
-                            soloPlaying ? ' • Playing' : ' • Paused'
-                          }`}
-                    </p>
-                    <p className="font-display truncate text-base font-bold sm:text-lg">
-                      {!currentSoloTrack
-                        ? 'Press Play to start'
-                        : revealNowPlaying
-                        ? currentSoloTrack.title
-                        : 'Mystery Song (hidden)'}
-                    </p>
-                    <p className="truncate text-xs" style={{ color: 'var(--text-secondary)' }}>
-                      {!currentSoloTrack
-                        ? autoPlayNext
-                          ? 'Auto-plays the next song when each clip ends'
-                          : 'Tap Next to advance songs manually'
-                        : revealNowPlaying
-                        ? currentSoloTrack.artist
-                        : 'Listen closely and mark it on your card'}
-                    </p>
-                    {revealNowPlaying && showClues && currentSoloTrack?.clue?.trim() && (
-                      <p
-                        className="mt-1 inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold"
-                        style={{
-                          backgroundColor: 'var(--accent-soft)',
-                          color: 'var(--accent)',
-                        }}
-                      >
-                        Clue: {currentSoloTrack.clue}
-                      </p>
-                    )}
-                  </div>
+        <div className="mx-auto max-w-xl space-y-3.5">
+          {/* Solo Player Bar */}
+          <section className="studio-card space-y-3 p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <div
+                  className={`font-mono-num flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border text-lg font-extrabold ${
+                    revealNowPlaying && currentSoloTrack
+                      ? `cat-accent-${currentSoloTrack.categoryIndex}`
+                      : ''
+                  }`}
+                  style={
+                    revealNowPlaying && currentSoloTrack
+                      ? {
+                          backgroundColor: 'var(--cat-color)',
+                          color: 'var(--cat-contrast)',
+                          borderColor: 'var(--border-strong)',
+                        }
+                      : {
+                          backgroundColor: 'var(--bg-muted)',
+                          color: 'var(--text-muted)',
+                          borderColor: 'var(--border-color)',
+                        }
+                  }
+                >
+                  {revealNowPlaying && currentSoloTrack
+                    ? String(currentSoloTrack.number).padStart(2, '0')
+                    : '?'}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setRevealNowPlaying((v) => !v)}
-                  title={revealNowPlaying ? 'Hide song & number' : 'Show song & number'}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition"
-                  style={{
-                    backgroundColor: revealNowPlaying ? 'var(--bg-subtle)' : 'var(--accent-soft)',
-                    borderColor: revealNowPlaying ? 'var(--border-color)' : 'var(--accent)',
-                    color: revealNowPlaying ? 'var(--text-primary)' : 'var(--accent)',
-                  }}
-                >
-                  {revealNowPlaying ? (
-                    <>
-                      <EyeOff className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">Hide</span>
-                    </>
-                  ) : (
-                    <>
-                      <Eye className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">Show</span>
-                    </>
+                <div className="min-w-0">
+                  <p
+                    className="text-[10px] font-bold tracking-widest uppercase"
+                    style={{ color: 'var(--accent)' }}
+                  >
+                    {soloIndex < 0
+                      ? 'Ready to Play'
+                      : `Song ${soloIndex + 1} of ${soloQueue.length}${
+                          soloPlaying ? ' • Playing' : ' • Paused'
+                        }`}
+                  </p>
+                  <p className="font-display truncate text-base font-bold sm:text-lg">
+                    {!currentSoloTrack
+                      ? 'Tap Start Playing below'
+                      : revealNowPlaying
+                      ? currentSoloTrack.title
+                      : 'Mystery Song Playing...'}
+                  </p>
+                  <p className="truncate text-xs" style={{ color: 'var(--text-secondary)' }}>
+                    {!currentSoloTrack
+                      ? 'Tap matching squares on your card as you listen'
+                      : revealNowPlaying
+                      ? currentSoloTrack.artist
+                      : 'Listen closely and tap it on your card'}
+                  </p>
+                  {revealNowPlaying && showClues && currentSoloTrack?.clue?.trim() && (
+                    <p
+                      className="mt-1 inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold"
+                      style={{
+                        backgroundColor: 'var(--accent-soft)',
+                        color: 'var(--accent)',
+                      }}
+                    >
+                      Clue: {currentSoloTrack.clue}
+                    </p>
                   )}
-                </button>
+                </div>
               </div>
 
-              {/* Mobile-Friendly Playback Controls */}
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleSoloPlayPause}
-                  className="studio-pill-shadow inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold transition hover:opacity-90"
-                  style={{
-                    backgroundColor: 'var(--accent)',
-                    color: 'var(--accent-contrast)',
-                  }}
-                >
-                  {soloPlaying ? (
-                    <>
-                      <Pause className="h-4 w-4" /> Pause
-                    </>
-                  ) : (
-                    <>
-                      <Play className="h-4 w-4" /> {soloIndex < 0 ? 'Start Playing' : 'Resume'}
-                    </>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleSoloNext}
-                  disabled={soloQueue.length === 0 || soloIndex + 1 >= soloQueue.length}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold transition hover:opacity-85 disabled:opacity-40"
-                  style={{
-                    backgroundColor: 'var(--bg-subtle)',
-                    borderColor: 'var(--border-color)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  <SkipForward className="h-4 w-4" /> Next Song
-                </button>
-              </div>
-
-              {/* Auto-play & Reveal Toggles */}
-              <div
-                className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs"
-                style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}
+              <button
+                type="button"
+                onClick={() => setRevealNowPlaying((v) => !v)}
+                title={revealNowPlaying ? 'Hide song & number' : 'Show song & number'}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition"
+                style={{
+                  backgroundColor: revealNowPlaying ? 'var(--bg-subtle)' : 'var(--accent-soft)',
+                  borderColor: revealNowPlaying ? 'var(--border-color)' : 'var(--accent)',
+                  color: revealNowPlaying ? 'var(--text-primary)' : 'var(--accent)',
+                }}
               >
-                <label className="inline-flex cursor-pointer items-center gap-2 font-semibold">
+                {revealNowPlaying ? (
+                  <>
+                    <EyeOff className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Hide</span>
+                  </>
+                ) : (
+                  <>
+                    <Eye className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Show</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={handleSoloPlayPause}
+                className="studio-pill-shadow inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold transition hover:opacity-90"
+                style={{
+                  backgroundColor: 'var(--accent)',
+                  color: 'var(--accent-contrast)',
+                }}
+              >
+                {soloPlaying ? (
+                  <>
+                    <Pause className="h-4 w-4" /> Pause
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-4 w-4" /> {soloIndex < 0 ? 'Start Playing' : 'Resume'}
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSoloNext}
+                disabled={soloQueue.length === 0 || soloIndex + 1 >= soloQueue.length}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold transition hover:opacity-85 disabled:opacity-40"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  borderColor: 'var(--border-color)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <SkipForward className="h-4 w-4" /> Next Song
+              </button>
+            </div>
+
+            {/* Compact Collapsible Options (Hamburger) */}
+            <div className="border-t pt-2.5" style={{ borderColor: 'var(--border-color)' }}>
+              <div className="flex items-center justify-between gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
                   <input
                     type="checkbox"
                     checked={autoPlayNext}
                     onChange={(e) => setAutoPlayNext(e.target.checked)}
-                    className="h-4 w-4 rounded"
+                    className="h-3.5 w-3.5 rounded"
                     style={{ accentColor: 'var(--accent)' }}
                   />
                   Auto-play next song
                 </label>
 
-                <label className="inline-flex cursor-pointer items-center gap-2 font-semibold">
-                  <input
-                    type="checkbox"
-                    checked={revealNowPlaying}
-                    onChange={(e) => setRevealNowPlaying(e.target.checked)}
-                    className="h-4 w-4 rounded"
-                    style={{ accentColor: 'var(--accent)' }}
-                  />
-                  Show current song & #
-                </label>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleSoloReset}
+                    className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold"
+                    style={{
+                      backgroundColor: 'var(--bg-subtle)',
+                      borderColor: 'var(--border-color)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    New Game
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSoloOptionsOpen((v) => !v)}
+                    className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold"
+                    style={{
+                      backgroundColor: soloOptionsOpen ? 'var(--accent-soft)' : 'var(--bg-subtle)',
+                      borderColor: soloOptionsOpen ? 'var(--accent)' : 'var(--border-color)',
+                      color: soloOptionsOpen ? 'var(--accent)' : 'var(--text-primary)',
+                    }}
+                  >
+                    {soloOptionsOpen ? <X className="h-3.5 w-3.5" /> : <Menu className="h-3.5 w-3.5" />}
+                    Options
+                  </button>
+                </div>
               </div>
-            </section>
-          )}
+
+              {soloOptionsOpen && (
+                <div className="mt-3 border-t pt-3" style={{ borderColor: 'var(--border-color)' }}>
+                  {renderCardOptionCheckboxes()}
+                </div>
+              )}
+            </div>
+          </section>
 
           {isBingo && (
             <div
@@ -827,22 +789,25 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
             </div>
           )}
 
-          <div className="studio-card overflow-hidden p-3.5 sm:p-6">
+          {/* Solo 5x5 Card */}
+          <div className="studio-card overflow-hidden p-3.5 sm:p-5">
             <div
-              className="mb-3 flex items-end justify-between border-b pb-2.5 sm:mb-5 sm:pb-4"
+              className="mb-3 flex items-end justify-between border-b pb-2.5"
               style={{ borderColor: 'var(--border-color)' }}
             >
               <div>
                 <p
-                  className="text-[11px] font-bold tracking-widest uppercase"
+                  className="text-[10px] font-bold tracking-widest uppercase"
                   style={{ color: 'var(--accent)' }}
                 >
-                  Music Bingo • Official Card
+                  Solo Card
                 </p>
-                <h3 className="font-display text-2xl font-bold leading-tight">{playlistName}</h3>
+                <h3 className="font-display text-lg font-bold leading-tight sm:text-xl">
+                  {playlistName}
+                </h3>
               </div>
               <span
-                className="font-mono-num rounded-full border px-3 py-1 text-xs font-bold"
+                className="font-mono-num rounded-full border px-2.5 py-0.5 text-xs font-bold"
                 style={{
                   backgroundColor: 'var(--bg-subtle)',
                   borderColor: 'var(--border-color)',
@@ -853,13 +818,12 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
               </span>
             </div>
 
-            {/* Category Headers */}
             {showCategories && (
-              <div className="mb-2.5 grid grid-cols-5 gap-2">
+              <div className="mb-2 grid grid-cols-5 gap-1.5 sm:gap-2">
                 {columns.map((col, idx) => (
                   <div
                     key={col.id}
-                    className={`cat-accent-${idx} flex min-h-11 items-center justify-center rounded-xl px-1.5 py-1.5 text-center text-[11px] font-extrabold leading-tight`}
+                    className={`cat-accent-${idx} flex min-h-10 items-center justify-center rounded-xl px-1 py-1.5 text-center text-[10px] font-extrabold leading-tight`}
                     style={{ backgroundColor: 'var(--cat-color)', color: 'var(--cat-contrast)' }}
                   >
                     {col.name}
@@ -868,17 +832,24 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
               </div>
             )}
 
-            {/* 5x5 Tactile Grid */}
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
               {interactiveCard.grid.map((row, rIdx) =>
                 row.map((cell, cIdx) => {
                   const isMarked = marked[rIdx][cIdx];
+                  const cellText =
+                    showClues && cell.track?.clue
+                      ? cell.track.clue
+                      : showSongTitles && cell.track
+                      ? cell.track.title
+                      : '';
+                  const hasText = Boolean(cellText);
+
                   return (
                     <button
                       key={`${rIdx}-${cIdx}`}
                       type="button"
                       onClick={() => toggleCell(rIdx, cIdx)}
-                      className={`cat-accent-${cIdx} relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-xl border p-1.5 transition hover:scale-[1.02] active:scale-[0.98]`}
+                      className={`cat-accent-${cIdx} relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-xl border p-1 transition hover:scale-[1.02] active:scale-[0.98]`}
                       style={{
                         ...(cell.isFree
                           ? {
@@ -908,48 +879,35 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
                       {cell.isFree ? (
                         <div className="flex flex-col items-center gap-0.5">
                           <Star className="h-4 w-4 fill-current" />
-                          <span className="text-[11px] font-black tracking-wider uppercase">
+                          <span className="text-[10px] font-black tracking-wider uppercase">
                             FREE
                           </span>
                         </div>
                       ) : (
                         <>
-                          {(() => {
-                            const cellText =
-                              showClues && cell.track?.clue
-                                ? cell.track.clue
-                                : showSongTitles && cell.track
-                                ? cell.track.title
-                                : '';
-                            const hasText = Boolean(cellText);
-                            return (
-                              <>
-                                {showNumbers && (
-                                  <span
-                                    className={`font-mono-num relative z-10 font-extrabold leading-none ${
-                                      hasText
-                                        ? 'mb-0.5 text-[10px] opacity-70 sm:text-xs'
-                                        : 'text-xl sm:text-2xl'
-                                    }`}
-                                  >
-                                    {cell.number ?? '—'}
-                                  </span>
-                                )}
-                                {hasText && (
-                                  <span
-                                    className={`relative z-10 w-full break-words text-center leading-[1.15] ${
-                                      showNumbers
-                                        ? 'line-clamp-3 text-[8.5px] font-medium sm:text-[10px]'
-                                        : 'line-clamp-4 text-[10px] font-semibold sm:text-xs'
-                                    } ${isMarked ? 'opacity-90' : ''}`}
-                                    style={!isMarked ? { color: 'var(--text-secondary)' } : undefined}
-                                  >
-                                    {cellText}
-                                  </span>
-                                )}
-                              </>
-                            );
-                          })()}
+                          {showNumbers && (
+                            <span
+                              className={`font-mono-num relative z-10 font-extrabold leading-none ${
+                                hasText
+                                  ? 'mb-0.5 text-[10px] opacity-70 sm:text-xs'
+                                  : 'text-xl sm:text-2xl'
+                              }`}
+                            >
+                              {cell.number ?? '—'}
+                            </span>
+                          )}
+                          {hasText && (
+                            <span
+                              className={`relative z-10 w-full break-words text-center leading-[1.15] ${
+                                showNumbers
+                                  ? 'line-clamp-3 text-[8.5px] font-medium sm:text-[10px]'
+                                  : 'line-clamp-4 text-[10px] font-semibold sm:text-xs'
+                              } ${isMarked ? 'opacity-90' : ''}`}
+                              style={!isMarked ? { color: 'var(--text-secondary)' } : undefined}
+                            >
+                              {cellText}
+                            </span>
+                          )}
                         </>
                       )}
                     </button>
@@ -961,108 +919,178 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
         </div>
       )}
 
-      {/* Batch Printable Deck */}
+      {/* MODE 3: PRINT & STATIC IN-PERSON CARDS */}
       {mode === 'print' && (
-        <div className="bingo-print-grid grid grid-cols-1 gap-6 md:grid-cols-2">
-          {printDeck.map((card) => (
-            <div
-              key={card.id}
-              className="bingo-print-card rounded-2xl border-2 border-neutral-900 bg-white p-4 text-neutral-900 shadow-md"
-            >
-              <div className="mb-3 flex items-end justify-between border-b-2 border-neutral-900 pb-2">
-                <div>
-                  <span className="text-[10px] font-extrabold tracking-widest text-neutral-500 uppercase">
-                    Music Bingo
-                  </span>
-                  <h4 className="font-display text-base font-bold text-neutral-900">
-                    {playlistName}
-                  </h4>
-                </div>
-                <span className="font-mono-num rounded-md border border-neutral-300 bg-neutral-100 px-2 py-0.5 text-xs font-bold text-neutral-800">
-                  #{String(card.cardNumber).padStart(3, '0')}
-                </span>
+        <div className="space-y-5">
+          <section className="no-print studio-card space-y-3.5 p-4 sm:px-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-display text-base font-bold">
+                  In-Person Cards (Paper or Phones)
+                </h3>
+                <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                  Print cards for everyone in the room, or share a card-only link while you play songs from <strong>3. Call Songs</strong>.
+                </p>
               </div>
-
-              {showCategories && (
-                <div className="mb-1.5 grid grid-cols-5 gap-1">
-                  {columns.map((col, idx) => (
-                    <div
-                      key={col.id}
-                      className={`cat-accent-${idx} flex min-h-8 items-center justify-center rounded px-1 py-1 text-center text-[10px] font-extrabold leading-tight`}
-                      style={{ backgroundColor: 'var(--cat-color)', color: 'var(--cat-contrast)' }}
-                    >
-                      {col.name}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="grid grid-cols-5 gap-1">
-                {card.grid.map((row, rIdx) =>
-                  row.map((cell, cIdx) => (
-                    <div
-                      key={`${rIdx}-${cIdx}`}
-                      className={`cat-accent-${cIdx} flex aspect-square flex-col items-center justify-center rounded border p-1 ${
-                        cell.isFree
-                          ? 'border-neutral-900 bg-amber-100 font-black text-neutral-900'
-                          : 'border-neutral-300 bg-neutral-50 text-neutral-900'
-                      }`}
-                      style={{
-                        ...(rIdx === 0
-                          ? { borderTopWidth: '3px', borderTopColor: 'var(--cat-color)' }
-                          : {}),
-                        ...(rIdx === 4
-                          ? { borderBottomWidth: '3px', borderBottomColor: 'var(--cat-color)' }
-                          : {}),
-                      }}
-                    >
-                      {cell.isFree ? (
-                        <span className="text-[11px] font-black tracking-wider uppercase">
-                          FREE
-                        </span>
-                      ) : (
-                        <>
-                          {(() => {
-                            const cellText =
-                              showClues && cell.track?.clue
-                                ? cell.track.clue
-                                : showSongTitles && cell.track
-                                ? cell.track.title
-                                : '';
-                            const hasText = Boolean(cellText);
-                            return (
-                              <>
-                                {showNumbers && (
-                                  <span
-                                    className={`font-mono-num font-extrabold leading-none ${
-                                      hasText ? 'mb-0.5 text-[9px] opacity-70' : 'text-lg'
-                                    }`}
-                                  >
-                                    {cell.number ?? '—'}
-                                  </span>
-                                )}
-                                {hasText && (
-                                  <span
-                                    className={`w-full break-words text-center leading-[1.15] text-neutral-700 ${
-                                      showNumbers
-                                        ? 'line-clamp-3 text-[8px] font-medium'
-                                        : 'line-clamp-4 text-[10px] font-semibold'
-                                    }`}
-                                  >
-                                    {cellText}
-                                  </span>
-                                )}
-                              </>
-                            );
-                          })()}
-                        </>
-                      )}
-                    </div>
-                  ))
-                )}
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={deckCount}
+                  onChange={(e) => setDeckCount(Number(e.target.value))}
+                  className="rounded-xl border px-3 py-2 text-xs font-semibold focus:outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-subtle)',
+                    borderColor: 'var(--border-color)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <option value={4}>4 Cards</option>
+                  <option value={8}>8 Cards</option>
+                  <option value={12}>12 Cards</option>
+                  <option value={24}>24 Cards</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setPrintDeck(generateBingoDeck(columns, deckCount, includeFree))}
+                  className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition hover:opacity-80"
+                  style={{
+                    backgroundColor: 'var(--bg-subtle)',
+                    borderColor: 'var(--border-color)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+                  Shuffle
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyShareLink}
+                  className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition hover:opacity-85"
+                  style={{
+                    backgroundColor: copiedLink ? 'var(--accent-soft)' : 'var(--bg-subtle)',
+                    borderColor: copiedLink ? 'var(--accent)' : 'var(--border-color)',
+                    color: copiedLink ? 'var(--accent)' : 'var(--text-primary)',
+                  }}
+                >
+                  {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
+                  {copiedLink ? 'Link Copied!' : 'Copy Card-Only Link'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="studio-pill-shadow inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition hover:opacity-90"
+                  style={{
+                    backgroundColor: 'var(--accent)',
+                    color: 'var(--accent-contrast)',
+                  }}
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Print / Save PDF
+                </button>
               </div>
             </div>
-          ))}
+
+            <div className="border-t pt-3" style={{ borderColor: 'var(--border-color)' }}>
+              {renderCardOptionCheckboxes()}
+            </div>
+          </section>
+
+          <div className="bingo-print-grid grid grid-cols-1 gap-6 md:grid-cols-2">
+            {printDeck.map((card) => (
+              <div
+                key={card.id}
+                className="bingo-print-card rounded-2xl border-2 border-neutral-900 bg-white p-4 text-neutral-900 shadow-md"
+              >
+                <div className="mb-3 flex items-end justify-between border-b-2 border-neutral-900 pb-2">
+                  <div>
+                    <span className="text-[10px] font-extrabold tracking-widest text-neutral-500 uppercase">
+                      Music Bingo
+                    </span>
+                    <h4 className="font-display text-base font-bold text-neutral-900">
+                      {playlistName}
+                    </h4>
+                  </div>
+                  <span className="font-mono-num rounded-md border border-neutral-300 bg-neutral-100 px-2 py-0.5 text-xs font-bold text-neutral-800">
+                    #{String(card.cardNumber).padStart(3, '0')}
+                  </span>
+                </div>
+
+                {showCategories && (
+                  <div className="mb-1.5 grid grid-cols-5 gap-1">
+                    {columns.map((col, idx) => (
+                      <div
+                        key={col.id}
+                        className={`cat-accent-${idx} flex min-h-8 items-center justify-center rounded px-1 py-1 text-center text-[10px] font-extrabold leading-tight`}
+                        style={{ backgroundColor: 'var(--cat-color)', color: 'var(--cat-contrast)' }}
+                      >
+                        {col.name}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-5 gap-1">
+                  {card.grid.map((row, rIdx) =>
+                    row.map((cell, cIdx) => {
+                      const cellText =
+                        showClues && cell.track?.clue
+                          ? cell.track.clue
+                          : showSongTitles && cell.track
+                          ? cell.track.title
+                          : '';
+                      const hasText = Boolean(cellText);
+                      return (
+                        <div
+                          key={`${rIdx}-${cIdx}`}
+                          className={`cat-accent-${cIdx} flex aspect-square flex-col items-center justify-center rounded border p-1 ${
+                            cell.isFree
+                              ? 'border-neutral-900 bg-amber-100 font-black text-neutral-900'
+                              : 'border-neutral-300 bg-neutral-50 text-neutral-900'
+                          }`}
+                          style={{
+                            ...(rIdx === 0
+                              ? { borderTopWidth: '3px', borderTopColor: 'var(--cat-color)' }
+                              : {}),
+                            ...(rIdx === 4
+                              ? { borderBottomWidth: '3px', borderBottomColor: 'var(--cat-color)' }
+                              : {}),
+                          }}
+                        >
+                          {cell.isFree ? (
+                            <span className="text-[11px] font-black tracking-wider uppercase">
+                              FREE
+                            </span>
+                          ) : (
+                            <>
+                              {showNumbers && (
+                                <span
+                                  className={`font-mono-num font-extrabold leading-none ${
+                                    hasText ? 'mb-0.5 text-[9px] opacity-70' : 'text-lg'
+                                  }`}
+                                >
+                                  {cell.number ?? '—'}
+                                </span>
+                              )}
+                              {hasText && (
+                                <span
+                                  className={`w-full break-words text-center leading-[1.15] text-neutral-700 ${
+                                    showNumbers
+                                      ? 'line-clamp-3 text-[8px] font-medium'
+                                      : 'line-clamp-4 text-[10px] font-semibold'
+                                  }`}
+                                >
+                                  {cellText}
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>
