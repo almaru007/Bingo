@@ -7,9 +7,11 @@ import {
   Link2,
   Loader2,
   LogOut,
+  MessageCircle,
   Pause,
   Play,
   RefreshCw,
+  Send,
   SkipForward,
   Star,
   Users,
@@ -47,6 +49,14 @@ interface DuelWinner {
   at: number;
 }
 
+interface DuelChatMessage {
+  id: string;
+  playerId: string;
+  name: string;
+  text: string;
+  at: number;
+}
+
 export interface DuelRoomState {
   code: string;
   round: number;
@@ -71,6 +81,7 @@ export interface DuelRoomState {
   autoPlayNext: boolean;
   showOneAway: boolean;
   oneAwayPlayers: string[];
+  messages?: DuelChatMessage[];
   players: DuelPlayer[];
   scores: DuelScore[];
   winners: DuelWinner[];
@@ -84,6 +95,9 @@ interface DuelViewProps {
   onThemeSync?: (theme: 'vinyl' | '90s' | 'pro' | 'xmas') => void;
   onLeave?: () => void;
 }
+
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
 function getOrCreatePlayerId(): string {
   const key = 'music-bingo-duel-player-id';
@@ -131,6 +145,10 @@ export const DuelView: React.FC<DuelViewProps> = ({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatInput, setChatInput] = useState('');
+  const [sendingChat, setSendingChat] = useState(false);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   // Synced card & marks per room+round
   const [card, setCard] = useState<BingoCard | null>(null);
@@ -217,6 +235,35 @@ export const DuelView: React.FC<DuelViewProps> = ({
     }
   };
 
+  const ensureAudioElement = () => {
+    if (!audioRef.current) {
+      const el = new Audio();
+      el.preload = 'auto';
+      el.setAttribute('playsinline', 'true');
+      audioRef.current = el;
+    }
+    return audioRef.current;
+  };
+
+  const unlockPersistentAudio = () => {
+    const el = ensureAudioElement();
+    try {
+      if (!el.src) {
+        el.src = SILENT_WAV_DATA_URI;
+      }
+      el.play()
+        .then(() => {
+          if (el.src === SILENT_WAV_DATA_URI) {
+            el.pause();
+          }
+        })
+        .catch(() => {});
+    } catch {
+      // Ignore
+    }
+    setAudioUnlocked(true);
+  };
+
   // Connect to SSE stream once player has joined
   useEffect(() => {
     if (!joinedName) return;
@@ -229,6 +276,7 @@ export const DuelView: React.FC<DuelViewProps> = ({
     es.onopen = () => {
       setConnected(true);
       setLoadError(null);
+      lastReportedStatusRef.current = '';
     };
     es.onmessage = (evt) => {
       try {
@@ -269,7 +317,7 @@ export const DuelView: React.FC<DuelViewProps> = ({
       });
   }, [roomCode]);
 
-  // Sync audio playback to server room state
+  // Sync audio playback using ONE persistent <audio> element (keeps mobile audio unlocked!)
   useEffect(() => {
     if (!room || !joinedName) return;
 
@@ -284,15 +332,11 @@ export const DuelView: React.FC<DuelViewProps> = ({
       return;
     }
 
+    const audio = ensureAudioElement();
     const targetSec = Math.max(0, room.elapsedMs / 1000);
-    const sameTrack = playingTrackIdRef.current === track.id && audioRef.current;
+    const sameTrack = playingTrackIdRef.current === track.id && audio.src === track.previewUrl;
 
     if (!sameTrack) {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current.onended = null;
-      }
-      const audio = new Audio(track.previewUrl);
       audio.onloadedmetadata = () => {
         if (targetSec > 0.6 && targetSec < (audio.duration || 30) - 0.5) {
           audio.currentTime = targetSec;
@@ -303,19 +347,19 @@ export const DuelView: React.FC<DuelViewProps> = ({
           sendControl('next');
         }
       };
+      audio.src = track.previewUrl;
+      audio.load();
       audio.play().catch(() => {
-        // Mobile browser may need one gesture unlock
         setAudioUnlocked(false);
       });
-      audioRef.current = audio;
       playingTrackIdRef.current = track.id;
-    } else if (audioRef.current) {
-      const drift = Math.abs((audioRef.current.currentTime || 0) - targetSec);
-      if (drift > 2.2 && targetSec < (audioRef.current.duration || 30) - 0.5) {
-        audioRef.current.currentTime = targetSec;
+    } else {
+      const drift = Math.abs((audio.currentTime || 0) - targetSec);
+      if (drift > 2.2 && targetSec < (audio.duration || 30) - 0.5) {
+        audio.currentTime = targetSec;
       }
-      if (audioRef.current.paused) {
-        audioRef.current.play().catch(() => setAudioUnlocked(false));
+      if (audio.paused) {
+        audio.play().catch(() => setAudioUnlocked(false));
       }
     }
   }, [room, joinedName, audioUnlocked, muted, isHost]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -371,6 +415,30 @@ export const DuelView: React.FC<DuelViewProps> = ({
     lastReportedStatusRef.current = '';
   };
 
+  // Scroll chat to newest message when open
+  useEffect(() => {
+    if (chatOpen) {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [room?.messages?.length, chatOpen]);
+
+  const handleSendChat = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const text = chatInput.trim();
+    if (!text || !joinedName || sendingChat) return;
+    setSendingChat(true);
+    setChatInput('');
+    try {
+      await fetch(`/api/rooms/${encodeURIComponent(roomCode)}/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ playerId, name: joinedName, text }),
+      });
+    } finally {
+      setSendingChat(false);
+    }
+  };
+
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = nicknameInput.trim().slice(0, 24) || 'Player';
@@ -379,14 +447,7 @@ export const DuelView: React.FC<DuelViewProps> = ({
     } catch {
       // Ignore
     }
-    // Unlock audio element directly inside user gesture for iOS Safari / Android Chrome
-    try {
-      const silent = new Audio();
-      silent.play().catch(() => {});
-    } catch {
-      // Ignore
-    }
-    setAudioUnlocked(true);
+    unlockPersistentAudio();
     setJoinedName(clean);
   };
 
@@ -606,12 +667,12 @@ export const DuelView: React.FC<DuelViewProps> = ({
         {!audioUnlocked && !muted && (
           <button
             type="button"
-            onClick={() => setAudioUnlocked(true)}
+            onClick={unlockPersistentAudio}
             className="studio-pill-shadow inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold"
             style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
           >
             <Volume2 className="h-4 w-4" />
-            Tap to Enable Live Audio
+            Tap Once to Enable Live Audio
           </button>
         )}
 
@@ -1061,6 +1122,96 @@ export const DuelView: React.FC<DuelViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Simple Live Room Chat */}
+      <section className="studio-card overflow-hidden p-3.5 sm:p-4">
+        <button
+          type="button"
+          onClick={() => setChatOpen((v) => !v)}
+          className="flex w-full items-center justify-between text-left"
+        >
+          <span className="inline-flex items-center gap-2 text-xs font-bold" style={{ color: 'var(--text-primary)' }}>
+            <MessageCircle className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+            Room Chat
+            {(room.messages?.length || 0) > 0 && (
+              <span
+                className="font-mono-num rounded-full px-2 py-0.5 text-[10px] font-bold"
+                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+              >
+                {room.messages?.length}
+              </span>
+            )}
+          </span>
+          <span className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+            {chatOpen ? 'Hide' : 'Open'}
+          </span>
+        </button>
+
+        {chatOpen && (
+          <div className="mt-3 space-y-2.5 border-t pt-3" style={{ borderColor: 'var(--border-color)' }}>
+            <div
+              className="max-h-48 space-y-1.5 overflow-y-auto rounded-xl border p-2.5"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-color)',
+              }}
+            >
+              {!room.messages || room.messages.length === 0 ? (
+                <p className="py-3 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                  No messages yet — say hi!
+                </p>
+              ) : (
+                room.messages.map((m) => {
+                  const isMine = m.playerId === playerId;
+                  return (
+                    <div
+                      key={m.id}
+                      className={`rounded-lg px-2.5 py-1.5 text-xs ${isMine ? 'ml-6' : 'mr-6'}`}
+                      style={{
+                        backgroundColor: isMine ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      <span className="font-bold" style={{ color: 'var(--accent)' }}>
+                        {m.name}:{' '}
+                      </span>
+                      <span>{m.text}</span>
+                    </div>
+                  );
+                })
+              )}
+              <div ref={chatEndRef} />
+            </div>
+
+            <form onSubmit={handleSendChat} className="flex gap-2">
+              <input
+                type="text"
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder="Write a message..."
+                maxLength={240}
+                className="flex-1 rounded-xl border px-3 py-2 text-xs focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  borderColor: 'var(--border-color)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+              <button
+                type="submit"
+                disabled={!chatInput.trim() || sendingChat}
+                className="inline-flex items-center justify-center rounded-xl px-3.5 py-2 text-xs font-bold disabled:opacity-40"
+                style={{
+                  backgroundColor: 'var(--accent)',
+                  color: 'var(--accent-contrast)',
+                }}
+              >
+                <Send className="h-3.5 w-3.5" />
+              </button>
+            </form>
+          </div>
+        )}
+      </section>
     </div>
   );
 };

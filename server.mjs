@@ -583,9 +583,9 @@ function serializeRoom(room) {
   const scores = Array.from(room.scores.entries())
     .map(([playerId, info]) => ({ playerId, name: info.name, points: info.points }))
     .sort((a, b) => b.points - a.points);
-  const oneAwayPlayers = Array.from(room.players.values())
-    .filter((p) => p.oneAway && !p.hasBingo)
-    .map((p) => p.name);
+  const oneAwayPlayers = Array.from(room.oneAwayMap.entries())
+    .filter(([pid]) => room.stageWinner?.playerId !== pid)
+    .map(([, name]) => name);
   return {
     code: room.code,
     round: room.round,
@@ -594,6 +594,7 @@ function serializeRoom(room) {
     gameOver: room.gameOver,
     showOneAway: room.showOneAway,
     oneAwayPlayers,
+    messages: room.messages,
     playlistName: room.playlistName,
     columns: room.columns,
     theme: room.theme,
@@ -690,6 +691,8 @@ app.post('/api/rooms', (req, res) => {
     showOneAway: true,
     players: new Map(),
     scores: new Map(),
+    oneAwayMap: new Map(),
+    messages: [],
     winners: [],
     clients: new Set(),
   };
@@ -737,7 +740,7 @@ app.get('/api/rooms/:code/events', (req, res) => {
     name,
     isHost,
     hasBingo: room.stageWinner?.playerId === playerId,
-    oneAway: false,
+    oneAway: room.oneAwayMap.has(playerId),
   });
 
   // Broadcast updated player list and initial room state
@@ -755,6 +758,7 @@ app.get('/api/rooms/:code/events', (req, res) => {
     clearInterval(heartbeat);
     room.clients.delete(res);
     room.players.delete(playerId);
+    room.oneAwayMap.delete(playerId);
     broadcastRoom(room);
   });
 });
@@ -810,6 +814,7 @@ app.post('/api/rooms/:code/control', (req, res) => {
       room.targetLines += 1;
       room.stageWinner = null;
       room.winners = [];
+      room.oneAwayMap.clear();
       for (const [pid, p] of room.players.entries()) {
         room.players.set(pid, { ...p, hasBingo: false, oneAway: false });
       }
@@ -838,6 +843,7 @@ app.post('/api/rooms/:code/control', (req, res) => {
     room.startedAt = 0;
     room.elapsedMs = 0;
     room.winners = [];
+    room.oneAwayMap.clear();
     for (const [pid, p] of room.players.entries()) {
       room.players.set(pid, { ...p, hasBingo: false, oneAway: false });
     }
@@ -858,9 +864,16 @@ app.post('/api/rooms/:code/bingo', (req, res) => {
   const lines = Number(req.body?.lines ?? (req.body?.hasBingo ? 1 : 0));
   const oneAway = Boolean(req.body?.oneAway);
 
-  if (playerId && room.players.has(playerId)) {
-    const existing = room.players.get(playerId);
-    room.players.set(playerId, { ...existing, name, oneAway });
+  if (playerId) {
+    if (oneAway) {
+      room.oneAwayMap.set(playerId, name);
+    } else {
+      room.oneAwayMap.delete(playerId);
+    }
+    if (room.players.has(playerId)) {
+      const existing = room.players.get(playerId);
+      room.players.set(playerId, { ...existing, name, oneAway });
+    }
   }
 
   if (playerId && !room.stageWinner && !room.gameOver && lines >= room.targetLines) {
@@ -890,6 +903,34 @@ app.post('/api/rooms/:code/bingo', (req, res) => {
     if (room.targetLines >= 5) {
       room.gameOver = true;
     }
+  }
+
+  broadcastRoom(room);
+  res.json({ ok: true });
+});
+
+app.post('/api/rooms/:code/chat', (req, res) => {
+  const room = duelRooms.get(String(req.params.code || '').trim());
+  if (!room) {
+    return res.status(404).json({ error: 'Duel room not found or has expired.' });
+  }
+
+  const playerId = String(req.body?.playerId || '');
+  const name = String(req.body?.name || 'Player').trim().slice(0, 24) || 'Player';
+  const text = String(req.body?.text || '').trim().slice(0, 240);
+  if (!text) {
+    return res.status(400).json({ error: 'Message cannot be empty.' });
+  }
+
+  room.messages.push({
+    id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    playerId,
+    name,
+    text,
+    at: Date.now(),
+  });
+  if (room.messages.length > 50) {
+    room.messages = room.messages.slice(-50);
   }
 
   broadcastRoom(room);
