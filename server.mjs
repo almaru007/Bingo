@@ -357,6 +357,7 @@ app.post('/api/generate-playlist', async (req, res) => {
     `- "title": exact song title`,
     `- "artist": primary artist name`,
     `- "clue": a short 1 to 3 word bingo-card label representing the theme connection (e.g. for theme "Locations", "Axel F" -> "Beverly Hills", "Empire State of Mind" -> "New York", "London Calling" -> "London").`,
+    `Every single "clue" MUST be completely unique across the entire list — do NOT repeat the same clue, city, country, or movie twice (for example, only ONE song for "Norway" and only ONE song for "New York").`,
     `Avoid duplicate songs or remixes of the same song. Prefer widely recognized tracks.`,
     `Return ONLY a JSON array of objects with keys "title", "artist", and "clue".`,
   ].join('\n');
@@ -370,15 +371,16 @@ app.post('/api/generate-playlist', async (req, res) => {
       throw new Error('Unexpected response format from Gemini API.');
     }
 
-    // Deduplicate by first 4 words of title
-    const seen = new Set();
+    // Deduplicate by first 4 words of title AND by unique normalized clue
+    const seenTitles = new Set();
+    const seenClues = new Set();
     const candidates = [];
     for (const item of parsed) {
       const title = String(item?.title || '').trim();
       const artist = String(item?.artist || '').trim();
       const clue = String(item?.clue || '').trim();
       if (!title || !artist) continue;
-      const key = title
+      const titleKey = title
         .toLowerCase()
         .replace(/[^\p{L}\p{N}\s]/gu, ' ')
         .trim()
@@ -386,8 +388,15 @@ app.post('/api/generate-playlist', async (req, res) => {
         .filter(Boolean)
         .slice(0, 4)
         .join(' ');
-      if (key && seen.has(key)) continue;
-      if (key) seen.add(key);
+      const clueKey = clue
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (titleKey && seenTitles.has(titleKey)) continue;
+      if (clueKey && seenClues.has(clueKey)) continue;
+      if (titleKey) seenTitles.add(titleKey);
+      if (clueKey) seenClues.add(clueKey);
       candidates.push({ title, artist, clue });
     }
 

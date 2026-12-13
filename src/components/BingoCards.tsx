@@ -574,6 +574,17 @@ export const BingoCards: React.FC<BingoCardsProps> = ({ columns, playlistName, t
                         ? `${currentSoloTrack.artist} • ${currentSoloTrack.categoryName}`
                         : 'Listen closely and mark it on your card'}
                     </p>
+                    {revealNowPlaying && showClues && currentSoloTrack?.clue?.trim() && (
+                      <p
+                        className="mt-1 inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold"
+                        style={{
+                          backgroundColor: 'var(--accent-soft)',
+                          color: 'var(--accent)',
+                        }}
+                      >
+                        Clue: {currentSoloTrack.clue}
+                      </p>
+                    )}
                   </div>
                 </div>
 

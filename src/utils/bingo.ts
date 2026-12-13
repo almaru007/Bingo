@@ -1,9 +1,18 @@
 import type { BingoCard, BingoCell, CategoryColumn, NumberedTrack } from '../types';
 import { getNumberedTracks, shuffleArray } from './categorize';
 
+function normalizeClue(clue?: string): string {
+  return (clue || '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /**
  * Generate a 5x5 bingo card from the 5 category columns.
- * Each column picks 5 random numbers from that column's assigned numbers (e.g. 1-12, 13-24, ...).
+ * Each column picks 5 random numbers from that column's assigned numbers (e.g. 1-12, 13-24, ...),
+ * and avoids placing duplicate clues/hints on the same card.
  */
 export function generateBingoCard(
   columns: CategoryColumn[],
@@ -15,16 +24,38 @@ export function generateBingoCard(
     numbered.filter((t) => t.categoryIndex === cIdx)
   );
 
-  // Pick 5 numbers per column
+  const usedClues = new Set<string>();
+
+  // Pick 5 numbers per column, ensuring no clue/hint repeats on the card
   const colCells: BingoCell[][] = byCategory.map((tracks, colIdx) => {
-    const picked = shuffleArray(tracks).slice(0, 5);
-    // Pad if fewer than 5 tracks exist in that column
+    const shuffled = shuffleArray(tracks);
+    const needed = includeFreeCenter && colIdx === 2 ? 4 : 5;
+    const uniquePicks: NumberedTrack[] = [];
+    const fallbackPicks: NumberedTrack[] = [];
+
+    for (const track of shuffled) {
+      const clueKey = normalizeClue(track.clue);
+      if (clueKey && usedClues.has(clueKey)) {
+        fallbackPicks.push(track);
+        continue;
+      }
+      uniquePicks.push(track);
+      if (clueKey) usedClues.add(clueKey);
+      if (uniquePicks.length >= needed) break;
+    }
+
+    while (uniquePicks.length < needed && fallbackPicks.length > 0) {
+      const next = fallbackPicks.shift();
+      if (next) uniquePicks.push(next);
+    }
+
     const cells: BingoCell[] = [];
+    let pickIdx = 0;
     for (let row = 0; row < 5; row++) {
       if (includeFreeCenter && colIdx === 2 && row === 2) {
         cells.push({ number: null, isFree: true });
       } else {
-        const track = picked[row];
+        const track = uniquePicks[pickIdx++];
         cells.push({
           number: track ? track.number : null,
           track,

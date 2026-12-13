@@ -174,6 +174,7 @@ export function generatePlayerCardFromSession(
         id: `virtual-${n}`,
         title: session.songs[n - 1] || `Track #${n}`,
         artist: name,
+        clue: session.clues[n - 1] || undefined,
       };
     });
     return {
