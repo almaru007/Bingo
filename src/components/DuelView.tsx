@@ -17,13 +17,14 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { BingoCard, CategoryColumn, NumberedTrack } from '../types';
-import { countBingoLines, generateBingoCard } from '../utils/bingo';
+import { countBingoLines, generateBingoCard, isOneAwayFromTarget } from '../utils/bingo';
 
 interface DuelPlayer {
   id: string;
   name: string;
   isHost: boolean;
   hasBingo: boolean;
+  oneAway?: boolean;
   points: number;
 }
 
@@ -68,6 +69,8 @@ export interface DuelRoomState {
   elapsedMs: number;
   revealNowPlaying: boolean;
   autoPlayNext: boolean;
+  showOneAway: boolean;
+  oneAwayPlayers: string[];
   players: DuelPlayer[];
   scores: DuelScore[];
   winners: DuelWinner[];
@@ -328,24 +331,32 @@ export const DuelView: React.FC<DuelViewProps> = ({
   }, []);
 
   const completedLines = useMemo(() => countBingoLines(marked), [marked]);
-  const lastReportedStageRef = useRef<string>('');
+  const targetLines = room?.targetLines || 1;
+  const isOneAway = useMemo(
+    () => isOneAwayFromTarget(marked, targetLines),
+    [marked, targetLines]
+  );
+  const lastReportedStatusRef = useRef<string>('');
 
-  // Report a win whenever player hits the room's current targetLines (1 -> 2 -> 3 -> 4 -> 5)
+  // Report both win status and "1 away" status when either changes
   useEffect(() => {
     if (!joinedName || !room || room.stageWinner || room.gameOver) return;
-    const target = room.targetLines || 1;
-    if (completedLines < target) return;
-
-    const reportKey = `${room.round}:${target}`;
-    if (lastReportedStageRef.current === reportKey) return;
-    lastReportedStageRef.current = reportKey;
+    const isWin = completedLines >= targetLines;
+    const statusKey = `${room.round}:${targetLines}:${isWin ? 1 : 0}:${isOneAway ? 1 : 0}`;
+    if (lastReportedStatusRef.current === statusKey) return;
+    lastReportedStatusRef.current = statusKey;
 
     fetch(`/api/rooms/${encodeURIComponent(roomCode)}/bingo`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ playerId, name: joinedName, lines: completedLines }),
+      body: JSON.stringify({
+        playerId,
+        name: joinedName,
+        lines: completedLines,
+        oneAway: isOneAway,
+      }),
     }).catch(() => {});
-  }, [completedLines, joinedName, room, roomCode, playerId]);
+  }, [completedLines, isOneAway, targetLines, joinedName, room, roomCode, playerId]);
 
   const handleRegenerateCard = () => {
     if (!room) return;
@@ -357,7 +368,7 @@ export const DuelView: React.FC<DuelViewProps> = ({
     const freshMarked = createInitialMarked(room.includeFree);
     setCard(freshCard);
     setMarked(freshMarked);
-    lastReportedBingoRef.current = false;
+    lastReportedStatusRef.current = '';
   };
 
   const handleJoinSubmit = (e: React.FormEvent) => {
@@ -721,16 +732,29 @@ export const DuelView: React.FC<DuelViewProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
-              <label className="inline-flex cursor-pointer items-center gap-2 font-semibold">
-                <input
-                  type="checkbox"
-                  checked={room.autoPlayNext}
-                  onChange={(e) => sendControl('autoplay', e.target.checked)}
-                  className="h-3.5 w-3.5 rounded"
-                  style={{ accentColor: 'var(--accent)' }}
-                />
-                Auto-play next song
-              </label>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex cursor-pointer items-center gap-2 font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={room.autoPlayNext}
+                    onChange={(e) => sendControl('autoplay', e.target.checked)}
+                    className="h-3.5 w-3.5 rounded"
+                    style={{ accentColor: 'var(--accent)' }}
+                  />
+                  Auto-play next song
+                </label>
+
+                <label className="inline-flex cursor-pointer items-center gap-2 font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={room.showOneAway}
+                    onChange={(e) => sendControl('oneAway', e.target.checked)}
+                    className="h-3.5 w-3.5 rounded"
+                    style={{ accentColor: 'var(--accent)' }}
+                  />
+                  1-away alerts
+                </label>
+              </div>
 
               <button
                 type="button"
@@ -749,6 +773,25 @@ export const DuelView: React.FC<DuelViewProps> = ({
           </div>
         )}
       </section>
+
+      {/* One Away Notification Banner */}
+      {room.showOneAway &&
+        !room.stageWinner &&
+        !room.gameOver &&
+        room.oneAwayPlayers &&
+        room.oneAwayPlayers.length > 0 && (
+          <div
+            className="daub-stamped rounded-2xl border px-4 py-2.5 text-center text-xs font-extrabold sm:text-sm"
+            style={{
+              backgroundColor: 'rgba(245, 158, 11, 0.16)',
+              borderColor: '#f59e0b',
+              color: 'var(--text-primary)',
+            }}
+          >
+            🔥 {room.oneAwayPlayers.join(', ')}{' '}
+            {room.oneAwayPlayers.length === 1 ? 'is' : 'are'} one away from Bingo!
+          </div>
+        )}
 
       {/* Stage Winner / Game Over Banner */}
       {(room.stageWinner || room.gameOver) && (

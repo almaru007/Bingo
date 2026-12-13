@@ -113,3 +113,19 @@ export function countBingoLines(marked: boolean[][]): number {
 export function hasBingoWin(marked: boolean[][]): boolean {
   return countBingoLines(marked) >= 1;
 }
+
+/**
+ * Check if marking any single unmarked square would reach targetLines.
+ */
+export function isOneAwayFromTarget(marked: boolean[][], targetLines: number): boolean {
+  if (countBingoLines(marked) >= targetLines) return false;
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 5; c++) {
+      if (marked[r][c]) continue;
+      const copy = marked.map((row) => [...row]);
+      copy[r][c] = true;
+      if (countBingoLines(copy) >= targetLines) return true;
+    }
+  }
+  return false;
+}

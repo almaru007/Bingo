@@ -583,12 +583,17 @@ function serializeRoom(room) {
   const scores = Array.from(room.scores.entries())
     .map(([playerId, info]) => ({ playerId, name: info.name, points: info.points }))
     .sort((a, b) => b.points - a.points);
+  const oneAwayPlayers = Array.from(room.players.values())
+    .filter((p) => p.oneAway && !p.hasBingo)
+    .map((p) => p.name);
   return {
     code: room.code,
     round: room.round,
     targetLines: room.targetLines,
     stageWinner: room.stageWinner,
     gameOver: room.gameOver,
+    showOneAway: room.showOneAway,
+    oneAwayPlayers,
     playlistName: room.playlistName,
     columns: room.columns,
     theme: room.theme,
@@ -682,6 +687,7 @@ app.post('/api/rooms', (req, res) => {
     elapsedMs: 0,
     revealNowPlaying: true,
     autoPlayNext: true,
+    showOneAway: true,
     players: new Map(),
     scores: new Map(),
     winners: [],
@@ -731,6 +737,7 @@ app.get('/api/rooms/:code/events', (req, res) => {
     name,
     isHost,
     hasBingo: room.stageWinner?.playerId === playerId,
+    oneAway: false,
   });
 
   // Broadcast updated player list and initial room state
@@ -796,13 +803,15 @@ app.post('/api/rooms/:code/control', (req, res) => {
     room.revealNowPlaying = Boolean(value);
   } else if (action === 'autoplay') {
     room.autoPlayNext = Boolean(value);
+  } else if (action === 'oneAway') {
+    room.showOneAway = Boolean(value);
   } else if (action === 'nextStage') {
     if (room.targetLines < 5) {
       room.targetLines += 1;
       room.stageWinner = null;
       room.winners = [];
       for (const [pid, p] of room.players.entries()) {
-        room.players.set(pid, { ...p, hasBingo: false });
+        room.players.set(pid, { ...p, hasBingo: false, oneAway: false });
       }
       if (room.currentIndex >= 0 && room.currentIndex < room.queue.length) {
         room.isPlaying = true;
@@ -830,7 +839,7 @@ app.post('/api/rooms/:code/control', (req, res) => {
     room.elapsedMs = 0;
     room.winners = [];
     for (const [pid, p] of room.players.entries()) {
-      room.players.set(pid, { ...p, hasBingo: false });
+      room.players.set(pid, { ...p, hasBingo: false, oneAway: false });
     }
   }
 
@@ -847,6 +856,12 @@ app.post('/api/rooms/:code/bingo', (req, res) => {
   const playerId = String(req.body?.playerId || '');
   const name = String(req.body?.name || 'Player').trim().slice(0, 24) || 'Player';
   const lines = Number(req.body?.lines ?? (req.body?.hasBingo ? 1 : 0));
+  const oneAway = Boolean(req.body?.oneAway);
+
+  if (playerId && room.players.has(playerId)) {
+    const existing = room.players.get(playerId);
+    room.players.set(playerId, { ...existing, name, oneAway });
+  }
 
   if (playerId && !room.stageWinner && !room.gameOver && lines >= room.targetLines) {
     const prev = room.scores.get(playerId) || { name, points: 0 };
