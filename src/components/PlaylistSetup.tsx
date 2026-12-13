@@ -32,6 +32,7 @@ interface PlaylistSetupProps {
   savedPlaylists: SavedPlaylist[];
   onRemoveSavedPlaylist: (id: string) => void;
   onFetchPlaylist: (urlOverride?: string) => void;
+  onGeneratePlaylist: (theme: string) => void;
   onImportManual: (text: string) => void;
   onRecategorize: () => void;
   onShuffleColumns: () => void;
@@ -85,6 +86,7 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
   savedPlaylists,
   onRemoveSavedPlaylist,
   onFetchPlaylist,
+  onGeneratePlaylist,
   onImportManual,
   onRecategorize,
   onShuffleColumns,
@@ -102,6 +104,7 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
 }) => {
   const [showManual, setShowManual] = useState(false);
   const [manualText, setManualText] = useState('');
+  const [aiTheme, setAiTheme] = useState('');
   const [cluePrompt, setCluePrompt] = useState('');
   const [showClueInputs, setShowClueInputs] = useState(false);
   const [mobileColFilter, setMobileColFilter] = useState<number | 'all'>('all');
@@ -172,6 +175,79 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
               <Upload className="h-3.5 w-3.5" />
               Paste Songs
             </button>
+          </div>
+        </div>
+
+        {/* Create Playlist from Theme (AI + Spotify previews) */}
+        <div
+          className="mt-4 space-y-2.5 border-t pt-3.5"
+          style={{ borderColor: 'var(--border-color)' }}
+        >
+          <p
+            className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-wider uppercase"
+            style={{ color: 'var(--accent)' }}
+          >
+            <Wand2 className="h-3.5 w-3.5" />
+            Or Create a Playable Playlist from a Theme (AI)
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              type="text"
+              value={aiTheme}
+              onChange={(e) => setAiTheme(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && aiTheme.trim() && !loading) {
+                  onGeneratePlaylist(aiTheme.trim());
+                }
+              }}
+              placeholder='e.g. "Locations", "90s Movies", "Countries", "Colors"'
+              className="flex-1 rounded-xl border px-3.5 py-2 text-sm focus:outline-none"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-color)',
+                color: 'var(--text-primary)',
+              }}
+            />
+            <button
+              type="button"
+              disabled={loading || !aiTheme.trim()}
+              onClick={() => onGeneratePlaylist(aiTheme.trim())}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition hover:opacity-90 disabled:opacity-50"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                borderColor: 'var(--accent)',
+                color: 'var(--accent)',
+              }}
+            >
+              {loading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" />
+              )}
+              Create Playlist (AI)
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span style={{ color: 'var(--text-muted)' }}>Try:</span>
+            {['Locations', 'Countries', 'Movies', 'Colors', 'Food'].map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                disabled={loading}
+                onClick={() => {
+                  setAiTheme(chip);
+                  onGeneratePlaylist(chip);
+                }}
+                className="rounded-lg border px-2.5 py-1 font-semibold transition hover:opacity-80 disabled:opacity-50"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  borderColor: 'var(--border-color)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                {chip}
+              </button>
+            ))}
           </div>
         </div>
 

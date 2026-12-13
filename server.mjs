@@ -192,6 +192,246 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
+/**
+ * Helper to call Gemini with automatic fallback across models on 404/429/503.
+ */
+async function callGeminiJson(apiKey, instruction, temperature = 0.3) {
+  const models = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.0-flash'];
+  let geminiRes = null;
+  let lastErrText = '';
+  let lastStatus = 502;
+
+  for (const model of models) {
+    geminiRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+        apiKey
+      )}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: instruction }] }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            temperature,
+          },
+        }),
+      }
+    );
+
+    if (geminiRes.ok) {
+      break;
+    }
+
+    lastStatus = geminiRes.status;
+    lastErrText = await geminiRes.text();
+    if (![404, 429, 503].includes(lastStatus)) {
+      break;
+    }
+    geminiRes = null;
+  }
+
+  if (!geminiRes || !geminiRes.ok) {
+    const err = new Error(`Gemini API request failed (${lastStatus}). ${lastErrText.slice(0, 180)}`);
+    err.status = 502;
+    throw err;
+  }
+
+  const data = await geminiRes.json();
+  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+  return JSON.parse(rawText);
+}
+
+/**
+ * Get a Spotify Client Credentials access token.
+ */
+async function getSpotifyToken(clientId, clientSecret) {
+  const tokenRes = await fetch('https://accounts.spotify.com/api/token', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64'),
+    },
+    body: 'grant_type=client_credentials',
+  });
+  if (!tokenRes.ok) {
+    throw new Error(`Spotify auth failed (${tokenRes.status})`);
+  }
+  const { access_token: token } = await tokenRes.json();
+  return token;
+}
+
+/**
+ * Look up a track's preview URL directly from Spotify's embed endpoint.
+ */
+async function fetchSpotifyEmbedTrackPreview(trackId) {
+  try {
+    const res = await fetch(`https://open.spotify.com/embed/track/${trackId}`, {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+      },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+    const match = html.match(
+      /<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/
+    );
+    if (!match) return null;
+    const entity = JSON.parse(match[1])?.props?.pageProps?.state?.data?.entity;
+    if (!entity || entity.isPlayable === false || !entity.audioPreview?.url) return null;
+    return entity.audioPreview.url;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Search Spotify Web API for a song and resolve a playable Spotify preview URL.
+ */
+async function findSpotifyTrack(token, title, artist) {
+  try {
+    const q = `track:${title} artist:${artist}`;
+    const res = await fetch(
+      `https://api.spotify.com/v1/search?q=${encodeURIComponent(q)}&type=track&limit=1`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    const item = data?.tracks?.items?.[0];
+    if (!item?.id) return null;
+
+    let previewUrl = item.preview_url || null;
+    if (!previewUrl) {
+      previewUrl = await fetchSpotifyEmbedTrackPreview(item.id);
+    }
+    if (!previewUrl) return null;
+
+    const releaseDate = item.album?.release_date || '';
+    const releaseYear = /^\d{4}/.test(releaseDate) ? Number(releaseDate.slice(0, 4)) : undefined;
+
+    return {
+      id: item.id,
+      uri: item.uri || null,
+      title: item.name || title,
+      artist: (item.artists || []).map((a) => a.name).join(', ') || artist,
+      durationMs: item.duration_ms || 0,
+      previewUrl,
+      releaseYear,
+      albumArt: item.album?.images?.[1]?.url || item.album?.images?.[0]?.url || null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+app.post('/api/generate-playlist', async (req, res) => {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return res.status(400).json({
+      error: 'GEMINI_API_KEY is not set on the server. Add it in Render → Environment Variables.',
+    });
+  }
+
+  const clientId = process.env.SPOTIFY_CLIENT_ID;
+  const clientSecret = process.env.SPOTIFY_CLIENT_SECRET;
+  if (!clientId || !clientSecret) {
+    return res.status(400).json({
+      error:
+        'SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET are required to search Spotify tracks.',
+    });
+  }
+
+  const theme = String(req.body?.theme || '').trim();
+  if (!theme) {
+    return res.status(400).json({ error: 'Please enter a theme (e.g. "Locations", "Movies", "Countries").' });
+  }
+
+  const instruction = [
+    `Create a list of 68 well-known, iconic, real songs connected to the Music Bingo theme: "${theme}".`,
+    `For each song, include:`,
+    `- "title": exact song title`,
+    `- "artist": primary artist name`,
+    `- "clue": a short 1 to 3 word bingo-card label representing the theme connection (e.g. for theme "Locations", "Axel F" -> "Beverly Hills", "Empire State of Mind" -> "New York", "London Calling" -> "London").`,
+    `Avoid duplicate songs or remixes of the same song. Prefer widely recognized tracks.`,
+    `Return ONLY a JSON array of objects with keys "title", "artist", and "clue".`,
+  ].join('\n');
+
+  try {
+    const [parsed, spotifyToken] = await Promise.all([
+      callGeminiJson(apiKey, instruction, 0.45),
+      getSpotifyToken(clientId, clientSecret),
+    ]);
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      throw new Error('Unexpected response format from Gemini API.');
+    }
+
+    // Deduplicate by first 4 words of title
+    const seen = new Set();
+    const candidates = [];
+    for (const item of parsed) {
+      const title = String(item?.title || '').trim();
+      const artist = String(item?.artist || '').trim();
+      const clue = String(item?.clue || '').trim();
+      if (!title || !artist) continue;
+      const key = title
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 4)
+        .join(' ');
+      if (key && seen.has(key)) continue;
+      if (key) seen.add(key);
+      candidates.push({ title, artist, clue });
+    }
+
+    // Resolve playable Spotify tracks & previews in polite batches of 8
+    const playable = [];
+    for (let i = 0; i < candidates.length && playable.length < 60; i += 8) {
+      const batch = candidates.slice(i, i + 8);
+      const resolved = await Promise.all(
+        batch.map(async (c) => {
+          const hit = await findSpotifyTrack(spotifyToken, c.title, c.artist);
+          if (!hit) return null;
+          return {
+            ...hit,
+            clue: c.clue,
+          };
+        })
+      );
+      for (const track of resolved) {
+        if (track && playable.length < 60) {
+          playable.push(track);
+        }
+      }
+    }
+
+    if (playable.length === 0) {
+      return res.status(404).json({
+        error: 'Could not find playable Spotify previews for the generated songs. Please try another theme.',
+      });
+    }
+
+    res.json({
+      id: `ai-${Date.now()}`,
+      name: `${theme} (AI Bingo)`,
+      totalTracks: candidates.length,
+      skippedUnplayable: Math.max(0, candidates.length - playable.length),
+      tracks: playable,
+      clueLabel: theme,
+      source: 'ai-generated',
+    });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message || 'Failed to generate playlist.' });
+  }
+});
+
 app.post('/api/clues', async (req, res) => {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -225,51 +465,7 @@ app.post('/api/clues', async (req, res) => {
   ].join('\n');
 
   try {
-    const models = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.0-flash'];
-    let geminiRes = null;
-    let lastErrText = '';
-    let lastStatus = 502;
-
-    for (const model of models) {
-      geminiRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-          apiKey
-        )}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: instruction }] }],
-            generationConfig: {
-              responseMimeType: 'application/json',
-              temperature: 0.2,
-            },
-          }),
-        }
-      );
-
-      if (geminiRes.ok) {
-        break;
-      }
-
-      lastStatus = geminiRes.status;
-      lastErrText = await geminiRes.text();
-      // Retry on next model if temporarily overloaded (503/429) or model unavailable (404)
-      if (![404, 429, 503].includes(lastStatus)) {
-        break;
-      }
-      geminiRes = null;
-    }
-
-    if (!geminiRes || !geminiRes.ok) {
-      return res.status(502).json({
-        error: `Gemini API request failed (${lastStatus}). ${lastErrText.slice(0, 180)}`,
-      });
-    }
-
-    const data = await geminiRes.json();
-    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
-    const parsed = JSON.parse(rawText);
+    const parsed = await callGeminiJson(apiKey, instruction, 0.2);
 
     if (!Array.isArray(parsed)) {
       throw new Error('Unexpected response format from Gemini API.');
@@ -278,7 +474,7 @@ app.post('/api/clues', async (req, res) => {
     const clues = tracks.map((_, idx) => String(parsed[idx] ?? '').trim());
     res.json({ clues });
   } catch (err) {
-    res.status(500).json({ error: err.message || 'Failed to generate clues.' });
+    res.status(err.status || 500).json({ error: err.message || 'Failed to generate clues.' });
   }
 });
 

@@ -210,6 +210,39 @@ export function App() {
     }
   };
 
+  const handleGeneratePlaylist = async (themePrompt: string) => {
+    const trimmed = themePrompt.trim();
+    if (!trimmed) {
+      setError('Please enter a theme (e.g. "Locations", "Movies", "Countries").');
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    setCluesError(null);
+    try {
+      const res = await fetch('/api/generate-playlist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ theme: trimmed }),
+      });
+      const data: PlaylistResponse & { error?: string } = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to generate playlist.');
+      }
+
+      setPlaylistName(data.name || `${trimmed} (AI Bingo)`);
+      setAllTracks(data.tracks);
+      setSkippedUnplayable(data.skippedUnplayable ?? 0);
+      setClueLabel(data.clueLabel || trimmed);
+      applyTracks(data.tracks, selectionMode);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to generate playlist.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleImportManual = (text: string) => {
     const parsed = parseManualTrackList(text);
     if (parsed.length === 0) {
@@ -569,6 +602,7 @@ export function App() {
             savedPlaylists={savedPlaylists}
             onRemoveSavedPlaylist={handleRemoveSavedPlaylist}
             onFetchPlaylist={handleFetchPlaylist}
+            onGeneratePlaylist={handleGeneratePlaylist}
             onImportManual={handleImportManual}
             onRecategorize={handleRecategorize}
             onShuffleColumns={handleShuffleColumns}

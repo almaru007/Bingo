@@ -28,8 +28,9 @@ export interface PlaylistResponse {
   coverUrl?: string | null;
   totalTracks: number;
   skippedUnplayable?: number;
+  clueLabel?: string;
   tracks: Track[];
-  source: 'spotify-api' | 'spotify-embed' | 'manual';
+  source: 'spotify-api' | 'spotify-embed' | 'manual' | 'ai-generated';
 }
 
 export interface SavedPlaylist {
