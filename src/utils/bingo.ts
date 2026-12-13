@@ -88,20 +88,28 @@ export function generateBingoDeck(
 }
 
 /**
- * Check if a 5x5 boolean marked grid has a winning line (row, col, or diagonal).
+ * Count completed bingo lines (rows, columns, and both diagonals) on a 5x5 grid.
  */
-export function hasBingoWin(marked: boolean[][]): boolean {
+export function countBingoLines(marked: boolean[][]): number {
+  let lines = 0;
   // Rows
   for (let r = 0; r < 5; r++) {
-    if (marked[r].every(Boolean)) return true;
+    if (marked[r].every(Boolean)) lines++;
   }
   // Columns
   for (let c = 0; c < 5; c++) {
-    if (marked.every((row) => row[c])) return true;
+    if (marked.every((row) => row[c])) lines++;
   }
   // Diagonals
-  if ([0, 1, 2, 3, 4].every((i) => marked[i][i])) return true;
-  if ([0, 1, 2, 3, 4].every((i) => marked[i][4 - i])) return true;
+  if ([0, 1, 2, 3, 4].every((i) => marked[i][i])) lines++;
+  if ([0, 1, 2, 3, 4].every((i) => marked[i][4 - i])) lines++;
 
-  return false;
+  return lines;
+}
+
+/**
+ * Check if a 5x5 boolean marked grid has a winning line (row, col, or diagonal).
+ */
+export function hasBingoWin(marked: boolean[][]): boolean {
+  return countBingoLines(marked) >= 1;
 }

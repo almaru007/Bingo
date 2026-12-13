@@ -17,13 +17,27 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { BingoCard, CategoryColumn, NumberedTrack } from '../types';
-import { generateBingoCard, hasBingoWin } from '../utils/bingo';
+import { countBingoLines, generateBingoCard } from '../utils/bingo';
 
 interface DuelPlayer {
   id: string;
   name: string;
   isHost: boolean;
   hasBingo: boolean;
+  points: number;
+}
+
+interface DuelScore {
+  playerId: string;
+  name: string;
+  points: number;
+}
+
+interface DuelStageWinner {
+  playerId: string;
+  name: string;
+  lines: number;
+  at: number;
 }
 
 interface DuelWinner {
@@ -35,6 +49,9 @@ interface DuelWinner {
 export interface DuelRoomState {
   code: string;
   round: number;
+  targetLines: number;
+  stageWinner: DuelStageWinner | null;
+  gameOver: boolean;
   playlistName: string;
   columns: CategoryColumn[];
   theme: 'vinyl' | '90s' | 'pro' | 'xmas';
@@ -52,6 +69,7 @@ export interface DuelRoomState {
   revealNowPlaying: boolean;
   autoPlayNext: boolean;
   players: DuelPlayer[];
+  scores: DuelScore[];
   winners: DuelWinner[];
 }
 
@@ -309,20 +327,38 @@ export const DuelView: React.FC<DuelViewProps> = ({
     };
   }, []);
 
-  const isBingo = useMemo(() => hasBingoWin(marked), [marked]);
+  const completedLines = useMemo(() => countBingoLines(marked), [marked]);
+  const lastReportedStageRef = useRef<string>('');
 
-  // Report BINGO win/clear to the room
+  // Report a win whenever player hits the room's current targetLines (1 -> 2 -> 3 -> 4 -> 5)
   useEffect(() => {
-    if (!joinedName || !room) return;
-    if (lastReportedBingoRef.current === isBingo) return;
-    lastReportedBingoRef.current = isBingo;
+    if (!joinedName || !room || room.stageWinner || room.gameOver) return;
+    const target = room.targetLines || 1;
+    if (completedLines < target) return;
+
+    const reportKey = `${room.round}:${target}`;
+    if (lastReportedStageRef.current === reportKey) return;
+    lastReportedStageRef.current = reportKey;
 
     fetch(`/api/rooms/${encodeURIComponent(roomCode)}/bingo`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ playerId, name: joinedName, hasBingo: isBingo }),
+      body: JSON.stringify({ playerId, name: joinedName, lines: completedLines }),
     }).catch(() => {});
-  }, [isBingo, joinedName, room, roomCode, playerId]);
+  }, [completedLines, joinedName, room, roomCode, playerId]);
+
+  const handleRegenerateCard = () => {
+    if (!room) return;
+    const freshCard = generateBingoCard(
+      room.columns,
+      (card?.cardNumber ?? 100) + 1,
+      room.includeFree
+    );
+    const freshMarked = createInitialMarked(room.includeFree);
+    setCard(freshCard);
+    setMarked(freshMarked);
+    lastReportedBingoRef.current = false;
+  };
 
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -468,6 +504,16 @@ export const DuelView: React.FC<DuelViewProps> = ({
               <Users className="h-3 w-3" />
               {room.players.length}
             </span>
+            <span
+              className="rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+            >
+              {room.gameOver
+                ? 'Game Over'
+                : room.targetLines >= 5
+                ? 'Target: 5 Lines (Full!)'
+                : `Target: ${room.targetLines} ${room.targetLines === 1 ? 'Line' : 'Lines'}`}
+            </span>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -520,12 +566,12 @@ export const DuelView: React.FC<DuelViewProps> = ({
           </div>
         </div>
 
-        {/* Connected Players Strip */}
+        {/* Connected Players Strip with Tally Points */}
         <div className="flex flex-wrap gap-1.5">
           {room.players.map((p) => (
             <span
               key={p.id}
-              className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
+              className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
               style={{
                 backgroundColor: p.hasBingo ? 'var(--accent-soft)' : 'var(--bg-subtle)',
                 borderColor: p.hasBingo ? 'var(--accent)' : 'var(--border-color)',
@@ -535,6 +581,12 @@ export const DuelView: React.FC<DuelViewProps> = ({
               {p.hasBingo && '🏆 '}
               {p.name}
               {p.isHost ? ' (Host)' : ''}
+              <span
+                className="font-mono-num rounded-full px-1.5 py-0.2 text-[10px] font-extrabold"
+                style={{ backgroundColor: 'var(--bg-muted)', color: 'var(--text-secondary)' }}
+              >
+                {p.points} pt{p.points === 1 ? '' : 's'}
+              </span>
             </span>
           ))}
         </div>
@@ -698,18 +750,86 @@ export const DuelView: React.FC<DuelViewProps> = ({
         )}
       </section>
 
-      {/* Live BINGO Winner Banner */}
-      {room.winners.length > 0 && (
+      {/* Stage Winner / Game Over Banner */}
+      {(room.stageWinner || room.gameOver) && (
         <div
-          className="daub-stamped studio-pill-shadow flex items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-center text-sm font-extrabold sm:text-base"
+          className="daub-stamped studio-pill-shadow space-y-3 rounded-2xl border p-4 text-center"
           style={{
-            backgroundColor: 'var(--accent)',
-            color: 'var(--accent-contrast)',
-            borderColor: 'var(--border-strong)',
+            backgroundColor: 'var(--accent-soft)',
+            borderColor: 'var(--accent)',
+            color: 'var(--text-primary)',
           }}
         >
-          <Award className="h-5 w-5" />
-          BINGO! {room.winners.map((w) => w.name).join(', ')} completed a line!
+          <div className="flex items-center justify-center gap-2 text-base font-extrabold" style={{ color: 'var(--accent)' }}>
+            <Award className="h-5 w-5" />
+            {room.gameOver && room.stageWinner && room.stageWinner.lines >= 5
+              ? `FULL BINGO! ${room.stageWinner.name} wins 5 Lines! (+1 pt)`
+              : room.gameOver
+              ? 'Game Over — Final Standings'
+              : `BINGO! ${room.stageWinner?.name} completed ${room.stageWinner?.lines} ${
+                  room.stageWinner?.lines === 1 ? 'line' : 'lines'
+                }! (+1 pt)`}
+          </div>
+
+          {room.scores && room.scores.length > 0 && (
+            <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-bold">
+              {room.scores.map((s, idx) => (
+                <span
+                  key={s.playerId}
+                  className="font-mono-num rounded-full border px-3 py-1"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: idx === 0 && s.points > 0 ? 'var(--accent)' : 'var(--border-color)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  {idx === 0 && s.points > 0 ? '🏆 ' : ''}
+                  {s.name}: {s.points} pt{s.points === 1 ? '' : 's'}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {isHost && (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {!room.gameOver && room.targetLines < 5 && (
+                <button
+                  type="button"
+                  onClick={() => sendControl('nextStage')}
+                  className="studio-pill-shadow inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold"
+                  style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
+                >
+                  Continue → {room.targetLines + 1} Lines
+                  {room.targetLines + 1 === 5 ? ' (Full Bingo)' : ''}
+                </button>
+              )}
+              {!room.gameOver && (
+                <button
+                  type="button"
+                  onClick={() => sendControl('endGame')}
+                  className="inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-bold"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-color)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  End Game
+                </button>
+              )}
+              {room.gameOver && (
+                <button
+                  type="button"
+                  onClick={() => sendControl('reset')}
+                  className="studio-pill-shadow inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold"
+                  style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  New Round (Keep Scores)
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -835,9 +955,10 @@ export const DuelView: React.FC<DuelViewProps> = ({
           </div>
 
           <div
-            className="mt-4 flex flex-wrap items-center gap-3 border-t pt-3 text-[11px] font-semibold"
+            className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-[11px] font-semibold"
             style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}
           >
+            <div className="flex flex-wrap items-center gap-3">
             <label className="inline-flex cursor-pointer items-center gap-1.5">
               <input
                 type="checkbox"
@@ -880,6 +1001,20 @@ export const DuelView: React.FC<DuelViewProps> = ({
               />
               Categories
             </label>
+            </div>
+            <button
+              type="button"
+              onClick={handleRegenerateCard}
+              className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition hover:opacity-80"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-color)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <RefreshCw className="h-3 w-3" />
+              New Card
+            </button>
           </div>
         </div>
       )}

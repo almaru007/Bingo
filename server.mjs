@@ -580,9 +580,15 @@ function serializeRoom(room) {
   const currentElapsedMs = room.isPlaying
     ? room.elapsedMs + Math.max(0, now - room.startedAt)
     : room.elapsedMs;
+  const scores = Array.from(room.scores.entries())
+    .map(([playerId, info]) => ({ playerId, name: info.name, points: info.points }))
+    .sort((a, b) => b.points - a.points);
   return {
     code: room.code,
     round: room.round,
+    targetLines: room.targetLines,
+    stageWinner: room.stageWinner,
+    gameOver: room.gameOver,
     playlistName: room.playlistName,
     columns: room.columns,
     theme: room.theme,
@@ -599,7 +605,11 @@ function serializeRoom(room) {
     elapsedMs: currentElapsedMs,
     revealNowPlaying: room.revealNowPlaying,
     autoPlayNext: room.autoPlayNext,
-    players: Array.from(room.players.values()),
+    players: Array.from(room.players.values()).map((p) => ({
+      ...p,
+      points: room.scores.get(p.id)?.points ?? 0,
+    })),
+    scores,
     winners: room.winners,
   };
 }
@@ -653,6 +663,9 @@ app.post('/api/rooms', (req, res) => {
     code,
     hostSecret,
     round: 1,
+    targetLines: 1,
+    stageWinner: null,
+    gameOver: false,
     createdAt: Date.now(),
     playlistName: String(playlistName),
     columns,
@@ -670,6 +683,7 @@ app.post('/api/rooms', (req, res) => {
     revealNowPlaying: true,
     autoPlayNext: true,
     players: new Map(),
+    scores: new Map(),
     winners: [],
     clients: new Set(),
   };
@@ -707,11 +721,16 @@ app.get('/api/rooms/:code/events', (req, res) => {
   res.flushHeaders?.();
 
   room.clients.add(res);
+  if (!room.scores.has(playerId)) {
+    room.scores.set(playerId, { name, points: 0 });
+  } else {
+    room.scores.get(playerId).name = name;
+  }
   room.players.set(playerId, {
     id: playerId,
     name,
     isHost,
-    hasBingo: room.winners.some((w) => w.playerId === playerId),
+    hasBingo: room.stageWinner?.playerId === playerId,
   });
 
   // Broadcast updated player list and initial room state
@@ -777,8 +796,33 @@ app.post('/api/rooms/:code/control', (req, res) => {
     room.revealNowPlaying = Boolean(value);
   } else if (action === 'autoplay') {
     room.autoPlayNext = Boolean(value);
+  } else if (action === 'nextStage') {
+    if (room.targetLines < 5) {
+      room.targetLines += 1;
+      room.stageWinner = null;
+      room.winners = [];
+      for (const [pid, p] of room.players.entries()) {
+        room.players.set(pid, { ...p, hasBingo: false });
+      }
+      if (room.currentIndex >= 0 && room.currentIndex < room.queue.length) {
+        room.isPlaying = true;
+        room.startedAt = now;
+      }
+    } else {
+      room.gameOver = true;
+      room.isPlaying = false;
+    }
+  } else if (action === 'endGame') {
+    if (room.isPlaying) {
+      room.elapsedMs += Math.max(0, now - room.startedAt);
+    }
+    room.isPlaying = false;
+    room.gameOver = true;
   } else if (action === 'reset') {
     room.round += 1;
+    room.targetLines = 1;
+    room.stageWinner = null;
+    room.gameOver = false;
     room.queue = buildNumberedQueue(room.columns);
     room.currentIndex = -1;
     room.isPlaying = false;
@@ -802,19 +846,35 @@ app.post('/api/rooms/:code/bingo', (req, res) => {
 
   const playerId = String(req.body?.playerId || '');
   const name = String(req.body?.name || 'Player').trim().slice(0, 24) || 'Player';
-  const hasBingo = Boolean(req.body?.hasBingo);
+  const lines = Number(req.body?.lines ?? (req.body?.hasBingo ? 1 : 0));
 
-  if (playerId && room.players.has(playerId)) {
-    const existing = room.players.get(playerId);
-    room.players.set(playerId, { ...existing, name, hasBingo });
-  }
+  if (playerId && !room.stageWinner && !room.gameOver && lines >= room.targetLines) {
+    const prev = room.scores.get(playerId) || { name, points: 0 };
+    room.scores.set(playerId, { name, points: prev.points + 1 });
 
-  if (hasBingo) {
-    if (!room.winners.some((w) => w.playerId === playerId)) {
-      room.winners.push({ playerId, name, at: Date.now() });
+    room.stageWinner = {
+      playerId,
+      name,
+      lines: room.targetLines,
+      at: Date.now(),
+    };
+    room.winners = [{ playerId, name, at: Date.now() }];
+
+    if (room.players.has(playerId)) {
+      const existing = room.players.get(playerId);
+      room.players.set(playerId, { ...existing, name, hasBingo: true });
     }
-  } else {
-    room.winners = room.winners.filter((w) => w.playerId !== playerId);
+
+    // Pause audio so everyone sees the winner & decides to continue or end
+    if (room.isPlaying) {
+      room.elapsedMs += Math.max(0, Date.now() - room.startedAt);
+      room.isPlaying = false;
+    }
+
+    // Stage 5 (5 lines / Full Bingo) concludes the game
+    if (room.targetLines >= 5) {
+      room.gameOver = true;
+    }
   }
 
   broadcastRoom(room);
