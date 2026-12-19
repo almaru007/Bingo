@@ -170,6 +170,18 @@ body {
   animation: daub-pop 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes tile-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px) rotate(-2deg); }
+  40% { transform: translateX(5px) rotate(2deg); }
+  60% { transform: translateX(-4px) rotate(-1deg); }
+  80% { transform: translateX(4px) rotate(1deg); }
+}
+
+.tile-mistake {
+  animation: tile-shake 360ms ease-in-out;
+}
+
 @media print {
   @page {
     size: portrait;

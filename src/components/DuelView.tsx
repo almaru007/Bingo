@@ -59,6 +59,13 @@ interface DuelChatMessage {
   at: number;
 }
 
+interface DuelMistake {
+  id: string;
+  playerId: string;
+  name: string;
+  at: number;
+}
+
 export interface DuelRoomState {
   code: string;
   round: number;
@@ -76,6 +83,8 @@ export interface DuelRoomState {
   queueLength: number;
   currentIndex: number;
   currentTrack: NumberedTrack | null;
+  playedNumbers: number[];
+  lastMistake: DuelMistake | null;
   isPlaying: boolean;
   startedAt: number;
   elapsedMs: number;
@@ -149,6 +158,10 @@ export const DuelView: React.FC<DuelViewProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [cardOptionsOpen, setCardOptionsOpen] = useState(false);
+  const [mistakeCellKey, setMistakeCellKey] = useState<string | null>(null);
+  const [visibleMistake, setVisibleMistake] = useState<DuelMistake | null>(null);
+  const lastMistakeReportAtRef = useRef<number>(0);
+  const mistakeCellTimerRef = useRef<number | null>(null);
   const [chatInput, setChatInput] = useState('');
   const [sendingChat, setSendingChat] = useState(false);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
@@ -166,22 +179,12 @@ export const DuelView: React.FC<DuelViewProps> = ({
   const roomRef = useRef<DuelRoomState | null>(null);
   roomRef.current = room;
 
-  // Display overrides (initialized from room)
-  const [showNumbers, setShowNumbers] = useState(true);
-  const [showSongTitles, setShowSongTitles] = useState(true);
-  const [showClues, setShowClues] = useState(false);
-  const [showCategories, setShowCategories] = useState(false);
-  const displayInitializedRef = useRef(false);
-
-  // Load/generate player card whenever room columns or round change
+  // Sync theme once on room load
+  const themeSyncedRef = useRef(false);
   useEffect(() => {
     if (!room) return;
-    if (!displayInitializedRef.current) {
-      setShowNumbers(room.showNumbers);
-      setShowSongTitles(room.showSongTitles);
-      setShowClues(room.showClues);
-      setShowCategories(room.showCategories);
-      displayInitializedRef.current = true;
+    if (!themeSyncedRef.current) {
+      themeSyncedRef.current = true;
       onThemeSync?.(room.theme);
     }
 
@@ -225,13 +228,17 @@ export const DuelView: React.FC<DuelViewProps> = ({
     }
   }, [room, card, marked, playerId]);
 
-  const sendControl = async (action: string, value?: boolean) => {
+  const sendControl = async (
+    action: string,
+    value?: boolean,
+    extra?: { field?: string; enabled?: boolean }
+  ) => {
     if (!isHost || !hostSecret) return;
     try {
       await fetch(`/api/rooms/${encodeURIComponent(roomCode)}/control`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hostSecret, action, value }),
+        body: JSON.stringify({ hostSecret, action, value, ...extra }),
       });
     } catch {
       // Ignore transient network errors
@@ -489,10 +496,63 @@ export const DuelView: React.FC<DuelViewProps> = ({
     await handleCopyJoinLink();
   };
 
+  // Show incoming "drink once" mistake banner for 7 seconds
+  useEffect(() => {
+    const m = room?.lastMistake;
+    if (!m) {
+      setVisibleMistake(null);
+      return;
+    }
+    setVisibleMistake(m);
+    const timer = window.setTimeout(() => {
+      setVisibleMistake((curr) => (curr?.id === m.id ? null : curr));
+    }, 7000);
+    return () => window.clearTimeout(timer);
+  }, [room?.lastMistake]);
+
+  const playedSet = useMemo(() => new Set(room?.playedNumbers ?? []), [room?.playedNumbers]);
+
   const toggleCell = (r: number, c: number) => {
+    const cell = card?.grid?.[r]?.[c];
+    if (!cell) return;
+    const isAlreadyMarked = marked[r]?.[c] ?? false;
+
+    // Allow toggling FREE space or unmarking an already marked tile
+    if (cell.isFree || isAlreadyMarked) {
+      setMarked((prev) =>
+        prev.map((row, rIdx) =>
+          row.map((val, cIdx) => (rIdx === r && cIdx === c ? !val : val))
+        )
+      );
+      return;
+    }
+
+    // Wrong tile check: song has NOT been played yet in this round
+    if (!cell.number || !playedSet.has(cell.number)) {
+      const key = `${r}-${c}`;
+      setMistakeCellKey(key);
+      if (mistakeCellTimerRef.current) {
+        window.clearTimeout(mistakeCellTimerRef.current);
+      }
+      mistakeCellTimerRef.current = window.setTimeout(() => {
+        setMistakeCellKey((curr) => (curr === key ? null : curr));
+      }, 1500);
+
+      const now = Date.now();
+      if (joinedName && now - lastMistakeReportAtRef.current > 800) {
+        lastMistakeReportAtRef.current = now;
+        fetch(`/api/rooms/${encodeURIComponent(roomCode)}/mistake`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ playerId, name: joinedName }),
+        }).catch(() => {});
+      }
+      return;
+    }
+
     setMarked((prev) =>
       prev.map((row, rIdx) =>
-        row.map((val, cIdx) => (rIdx === r && cIdx === c ? !val : val))
+        row.map((val, cIdx) => (rIdx === r && cIdx === c ? true : val))
       )
     );
   };
@@ -793,7 +853,7 @@ export const DuelView: React.FC<DuelViewProps> = ({
                   ? currentTrack.artist
                   : 'Listen closely and mark it on your card'}
               </p>
-              {room.revealNowPlaying && showClues && currentTrack?.clue?.trim() && (
+              {room.revealNowPlaying && room.showClues && currentTrack?.clue?.trim() && (
                 <p
                   className="mt-1 inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold"
                   style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
@@ -902,6 +962,21 @@ export const DuelView: React.FC<DuelViewProps> = ({
           </div>
         )}
       </section>
+
+      {/* Drink Once Mistake Alert Banner */}
+      {visibleMistake && (
+        <div
+          className="daub-stamped rounded-2xl border px-4 py-2.5 text-center text-xs font-extrabold sm:text-sm"
+          style={{
+            backgroundColor: 'rgba(239, 68, 68, 0.16)',
+            borderColor: '#ef4444',
+            color: 'var(--text-primary)',
+          }}
+        >
+          🍺 {visibleMistake.name} drink once!{' '}
+          <span className="font-normal opacity-80">(wrong tile tapped)</span>
+        </div>
+      )}
 
       {/* One Away Notification Banner */}
       {room.showOneAway &&
@@ -1029,7 +1104,7 @@ export const DuelView: React.FC<DuelViewProps> = ({
             </span>
           </div>
 
-          {showCategories && (
+          {room.showCategories && (
             <div className="mb-2 grid grid-cols-5 gap-1.5 sm:gap-2">
               {room.columns.map((col, idx) => (
                 <div
@@ -1047,10 +1122,11 @@ export const DuelView: React.FC<DuelViewProps> = ({
             {card.grid.map((row, rIdx) =>
               row.map((cell, cIdx) => {
                 const isMarked = marked[rIdx]?.[cIdx] ?? false;
+                const isMistake = mistakeCellKey === `${rIdx}-${cIdx}`;
                 const cellText =
-                  showClues && cell.track?.clue
+                  room.showClues && cell.track?.clue
                     ? cell.track.clue
-                    : showSongTitles && cell.track
+                    : room.showSongTitles && cell.track
                     ? cell.track.title
                     : '';
                 const hasText = Boolean(cellText);
@@ -1059,9 +1135,17 @@ export const DuelView: React.FC<DuelViewProps> = ({
                     key={`${rIdx}-${cIdx}`}
                     type="button"
                     onClick={() => toggleCell(rIdx, cIdx)}
-                    className={`cat-accent-${cIdx} relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-xl border p-1 transition hover:scale-[1.02] active:scale-[0.97]`}
+                    className={`cat-accent-${cIdx} relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-xl border p-1 transition hover:scale-[1.02] active:scale-[0.97] ${
+                      isMistake ? 'tile-mistake' : ''
+                    }`}
                     style={{
-                      ...(cell.isFree
+                      ...(isMistake
+                        ? {
+                            backgroundColor: 'rgba(239, 68, 68, 0.22)',
+                            borderColor: '#ef4444',
+                            color: '#ef4444',
+                          }
+                        : cell.isFree
                         ? {
                             backgroundColor: 'var(--accent-soft)',
                             borderColor: 'var(--accent)',
@@ -1078,15 +1162,22 @@ export const DuelView: React.FC<DuelViewProps> = ({
                             borderColor: 'var(--border-color)',
                             color: 'var(--text-primary)',
                           }),
-                      ...(rIdx === 0
+                      ...(rIdx === 0 && !isMistake
                         ? { borderTopWidth: '3px', borderTopColor: 'var(--cat-color)' }
                         : {}),
-                      ...(rIdx === 4
+                      ...(rIdx === 4 && !isMistake
                         ? { borderBottomWidth: '3px', borderBottomColor: 'var(--cat-color)' }
                         : {}),
                     }}
                   >
-                    {cell.isFree ? (
+                    {isMistake ? (
+                      <div className="flex flex-col items-center gap-0.5">
+                        <span className="text-base font-black leading-none sm:text-lg">✕</span>
+                        <span className="text-[9px] font-extrabold uppercase leading-none">
+                          Not played
+                        </span>
+                      </div>
+                    ) : cell.isFree ? (
                       <div className="flex flex-col items-center gap-0.5">
                         <Star className="h-4 w-4 fill-current" />
                         <span className="text-[10px] font-black tracking-wider uppercase">
@@ -1095,7 +1186,7 @@ export const DuelView: React.FC<DuelViewProps> = ({
                       </div>
                     ) : (
                       <>
-                        {showNumbers && (
+                        {room.showNumbers && (
                           <span
                             className={`font-mono-num relative z-10 font-extrabold leading-none ${
                               hasText
@@ -1109,7 +1200,7 @@ export const DuelView: React.FC<DuelViewProps> = ({
                         {hasText && (
                           <span
                             className={`relative z-10 w-full break-words text-center leading-[1.15] ${
-                              showNumbers
+                              room.showNumbers
                                 ? 'line-clamp-3 text-[8.5px] font-medium sm:text-[10px]'
                                 : 'line-clamp-4 text-[10px] font-semibold sm:text-xs'
                             } ${isMarked ? 'opacity-90' : ''}`}
@@ -1131,19 +1222,25 @@ export const DuelView: React.FC<DuelViewProps> = ({
             style={{ borderColor: 'var(--border-color)' }}
           >
             <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setCardOptionsOpen((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition hover:opacity-80"
-                style={{
-                  backgroundColor: cardOptionsOpen ? 'var(--accent-soft)' : 'var(--bg-subtle)',
-                  borderColor: cardOptionsOpen ? 'var(--accent)' : 'var(--border-color)',
-                  color: cardOptionsOpen ? 'var(--accent)' : 'var(--text-secondary)',
-                }}
-              >
-                {cardOptionsOpen ? <X className="h-3.5 w-3.5" /> : <Menu className="h-3.5 w-3.5" />}
-                Card Options
-              </button>
+              {isHost ? (
+                <button
+                  type="button"
+                  onClick={() => setCardOptionsOpen((v) => !v)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition hover:opacity-80"
+                  style={{
+                    backgroundColor: cardOptionsOpen ? 'var(--accent-soft)' : 'var(--bg-subtle)',
+                    borderColor: cardOptionsOpen ? 'var(--accent)' : 'var(--border-color)',
+                    color: cardOptionsOpen ? 'var(--accent)' : 'var(--text-secondary)',
+                  }}
+                >
+                  {cardOptionsOpen ? <X className="h-3.5 w-3.5" /> : <Menu className="h-3.5 w-3.5" />}
+                  Host Display
+                </button>
+              ) : (
+                <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  Tap matching songs as they play
+                </span>
+              )}
 
               <button
                 type="button"
@@ -1160,7 +1257,7 @@ export const DuelView: React.FC<DuelViewProps> = ({
               </button>
             </div>
 
-            {cardOptionsOpen && (
+            {isHost && cardOptionsOpen && (
               <div
                 className="mt-2.5 flex flex-wrap items-center gap-3 border-t pt-2.5 text-xs font-semibold"
                 style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}
@@ -1168,8 +1265,13 @@ export const DuelView: React.FC<DuelViewProps> = ({
                 <label className="inline-flex cursor-pointer items-center gap-1.5">
                   <input
                     type="checkbox"
-                    checked={showNumbers}
-                    onChange={(e) => setShowNumbers(e.target.checked)}
+                    checked={room.showNumbers}
+                    onChange={(e) =>
+                      sendControl('display', undefined, {
+                        field: 'showNumbers',
+                        enabled: e.target.checked,
+                      })
+                    }
                     className="h-3.5 w-3.5 rounded"
                     style={{ accentColor: 'var(--accent)' }}
                   />
@@ -1178,8 +1280,13 @@ export const DuelView: React.FC<DuelViewProps> = ({
                 <label className="inline-flex cursor-pointer items-center gap-1.5">
                   <input
                     type="checkbox"
-                    checked={showSongTitles}
-                    onChange={(e) => setShowSongTitles(e.target.checked)}
+                    checked={room.showSongTitles}
+                    onChange={(e) =>
+                      sendControl('display', undefined, {
+                        field: 'showSongTitles',
+                        enabled: e.target.checked,
+                      })
+                    }
                     className="h-3.5 w-3.5 rounded"
                     style={{ accentColor: 'var(--accent)' }}
                   />
@@ -1189,8 +1296,13 @@ export const DuelView: React.FC<DuelViewProps> = ({
                   <label className="inline-flex cursor-pointer items-center gap-1.5">
                     <input
                       type="checkbox"
-                      checked={showClues}
-                      onChange={(e) => setShowClues(e.target.checked)}
+                      checked={room.showClues}
+                      onChange={(e) =>
+                        sendControl('display', undefined, {
+                          field: 'showClues',
+                          enabled: e.target.checked,
+                        })
+                      }
                       className="h-3.5 w-3.5 rounded"
                       style={{ accentColor: 'var(--accent)' }}
                     />
@@ -1200,8 +1312,13 @@ export const DuelView: React.FC<DuelViewProps> = ({
                 <label className="inline-flex cursor-pointer items-center gap-1.5">
                   <input
                     type="checkbox"
-                    checked={showCategories}
-                    onChange={(e) => setShowCategories(e.target.checked)}
+                    checked={room.showCategories}
+                    onChange={(e) =>
+                      sendControl('display', undefined, {
+                        field: 'showCategories',
+                        enabled: e.target.checked,
+                      })
+                    }
                     className="h-3.5 w-3.5 rounded"
                     style={{ accentColor: 'var(--accent)' }}
                   />

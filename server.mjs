@@ -586,6 +586,10 @@ function serializeRoom(room) {
   const oneAwayPlayers = Array.from(room.oneAwayMap.entries())
     .filter(([pid]) => room.stageWinner?.playerId !== pid)
     .map(([, name]) => name);
+  const playedNumbers =
+    room.currentIndex >= 0
+      ? room.queue.slice(0, room.currentIndex + 1).map((t) => t.number)
+      : [];
   return {
     code: room.code,
     round: room.round,
@@ -594,6 +598,8 @@ function serializeRoom(room) {
     gameOver: room.gameOver,
     showOneAway: room.showOneAway,
     oneAwayPlayers,
+    playedNumbers,
+    lastMistake: room.lastMistake,
     messages: room.messages,
     playlistName: room.playlistName,
     columns: room.columns,
@@ -692,6 +698,7 @@ app.post('/api/rooms', (req, res) => {
     players: new Map(),
     scores: new Map(),
     oneAwayMap: new Map(),
+    lastMistake: null,
     messages: [],
     winners: [],
     clients: new Set(),
@@ -809,6 +816,12 @@ app.post('/api/rooms/:code/control', (req, res) => {
     room.autoPlayNext = Boolean(value);
   } else if (action === 'oneAway') {
     room.showOneAway = Boolean(value);
+  } else if (action === 'display') {
+    const { field, enabled } = req.body || {};
+    if (field === 'showNumbers') room.showNumbers = Boolean(enabled);
+    if (field === 'showCategories') room.showCategories = Boolean(enabled);
+    if (field === 'showSongTitles') room.showSongTitles = Boolean(enabled);
+    if (field === 'showClues') room.showClues = Boolean(enabled);
   } else if (action === 'nextStage') {
     if (room.targetLines < 5) {
       room.targetLines += 1;
@@ -844,6 +857,7 @@ app.post('/api/rooms/:code/control', (req, res) => {
     room.elapsedMs = 0;
     room.winners = [];
     room.oneAwayMap.clear();
+    room.lastMistake = null;
     for (const [pid, p] of room.players.entries()) {
       room.players.set(pid, { ...p, hasBingo: false, oneAway: false });
     }
@@ -904,6 +918,25 @@ app.post('/api/rooms/:code/bingo', (req, res) => {
       room.gameOver = true;
     }
   }
+
+  broadcastRoom(room);
+  res.json({ ok: true });
+});
+
+app.post('/api/rooms/:code/mistake', (req, res) => {
+  const room = duelRooms.get(String(req.params.code || '').trim());
+  if (!room) {
+    return res.status(404).json({ error: 'Duel room not found or has expired.' });
+  }
+
+  const playerId = String(req.body?.playerId || '');
+  const name = String(req.body?.name || 'Player').trim().slice(0, 24) || 'Player';
+  room.lastMistake = {
+    id: `err-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    playerId,
+    name,
+    at: Date.now(),
+  };
 
   broadcastRoom(room);
   res.json({ ok: true });
