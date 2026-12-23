@@ -1021,9 +1021,9 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
                     : 'border-2 border-neutral-900 bg-white'
                 }`}
               >
-                {isXmas && (
+                {isXmas ? (
                   <div
-                    className="mb-2.5 flex items-center justify-between rounded-xl px-3 py-1.5 text-white"
+                    className="mb-3 flex items-center justify-between rounded-xl px-3.5 py-2 text-white"
                     style={{
                       background: 'linear-gradient(90deg, #991b1b 0%, #b91c1c 50%, #166534 100%)',
                     }}
@@ -1032,7 +1032,7 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
                       <MistletoeSvg className="h-5 w-5" />
                       <JingleBellsSvg className="h-5 w-5" />
                     </div>
-                    <span className="font-display text-xs font-extrabold tracking-wide uppercase">
+                    <span className="font-display text-sm font-extrabold tracking-wide uppercase">
                       Merry Christmas Bingo
                     </span>
                     <div className="flex items-center gap-1.5">
@@ -1040,35 +1040,13 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
                       <SnowflakeSvg className="h-4 w-4" />
                     </div>
                   </div>
-                )}
-
-                <div
-                  className={`mb-3 flex items-end justify-between pb-2 ${
-                    isXmas ? 'border-b-2 border-[#166534]' : 'border-b-2 border-neutral-900'
-                  }`}
-                >
-                  <div className="min-w-0 pr-2">
-                    <span
-                      className={`text-[10px] font-extrabold tracking-widest uppercase ${
-                        isXmas ? 'text-[#b91c1c]' : 'text-neutral-500'
-                      }`}
-                    >
-                      Music Bingo
-                    </span>
+                ) : (
+                  <div className="mb-3 border-b-2 border-neutral-900 pb-2">
                     <h4 className="font-display truncate text-base font-bold text-neutral-900">
                       {cleanPrintTitle(playlistName)}
                     </h4>
                   </div>
-                  <span
-                    className={`font-mono-num shrink-0 rounded-md border px-2 py-0.5 text-xs font-bold ${
-                      isXmas
-                        ? 'border-[#b91c1c]/40 bg-[#fef2f2] text-[#991b1b]'
-                        : 'border-neutral-300 bg-neutral-100 text-neutral-800'
-                    }`}
-                  >
-                    #{String(card.cardNumber).padStart(3, '0')}
-                  </span>
-                </div>
+                )}
 
                 {showCategories && (
                   <div className="mb-1.5 grid grid-cols-5 gap-1">
@@ -1116,25 +1094,17 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
                           }}
                         >
                           {cell.isFree ? (
-                            <div className="flex flex-col items-center justify-center gap-0.5">
-                              <LaughingSantaSvg className="h-9 w-9 sm:h-10 sm:w-10" />
-                              <span
-                                className={`rounded px-1.5 py-0.2 text-[8px] font-black tracking-wider uppercase ${
-                                  isXmas ? 'bg-[#b91c1c] text-white' : 'text-neutral-900'
-                                }`}
-                              >
-                                FREE
-                              </span>
-                            </div>
+                            <LaughingSantaSvg className="h-14 w-14 sm:h-16 sm:w-16" />
                           ) : (
                             <>
                               {showNumbers && (
                                 <span
                                   className={`font-mono-num font-extrabold leading-none ${
                                     hasText
-                                      ? 'mb-0.5 text-[10px] opacity-75'
+                                      ? 'mb-0.5 text-[10.5px]'
                                       : 'text-xl'
                                   }`}
+                                  style={{ color: '#c27803' }}
                                 >
                                   {cell.number ?? '—'}
                                 </span>
