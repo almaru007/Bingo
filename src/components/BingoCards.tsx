@@ -27,6 +27,21 @@ import { generateBingoCard, generateBingoDeck, hasBingoWin } from '../utils/bing
 import { getNumberedTracks, shuffleArray } from '../utils/categorize';
 import { buildPlayerShareUrl } from '../utils/shareLink';
 import { DuelView } from './DuelView';
+import {
+  JingleBellsSvg,
+  LaughingSantaSvg,
+  MistletoeSvg,
+  ReindeerSvg,
+  SnowflakeSvg,
+} from './FestivePrintArt';
+
+/**
+ * Strip everything from " - ..." (remaster, single version, soundtrack notes, etc.)
+ * while preserving hyphenated words like "Red-Nosed".
+ */
+function cleanPrintTitle(title: string): string {
+  return title.replace(/\s[-–—].*$/, '').trim() || title;
+}
 
 interface BingoCardsProps {
   columns: CategoryColumn[];
@@ -995,21 +1010,62 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
           </section>
 
           <div className="bingo-print-grid grid grid-cols-1 gap-6 md:grid-cols-2">
-            {printDeck.map((card) => (
+            {printDeck.map((card) => {
+              const isXmas = theme === 'xmas';
+              return (
               <div
                 key={card.id}
-                className="bingo-print-card rounded-2xl border-2 border-neutral-900 bg-white p-4 text-neutral-900 shadow-md"
+                className={`bingo-print-card relative overflow-hidden rounded-2xl p-4 text-neutral-900 shadow-md ${
+                  isXmas
+                    ? 'border-[3px] border-[#b91c1c] bg-[#fffdf7]'
+                    : 'border-2 border-neutral-900 bg-white'
+                }`}
               >
-                <div className="mb-3 flex items-end justify-between border-b-2 border-neutral-900 pb-2">
-                  <div>
-                    <span className="text-[10px] font-extrabold tracking-widest text-neutral-500 uppercase">
+                {isXmas && (
+                  <div
+                    className="mb-2.5 flex items-center justify-between rounded-xl px-3 py-1.5 text-white"
+                    style={{
+                      background: 'linear-gradient(90deg, #991b1b 0%, #b91c1c 50%, #166534 100%)',
+                    }}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <MistletoeSvg className="h-5 w-5" />
+                      <JingleBellsSvg className="h-5 w-5" />
+                    </div>
+                    <span className="font-display text-xs font-extrabold tracking-wide uppercase">
+                      Merry Christmas Bingo
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <ReindeerSvg className="h-5 w-5" />
+                      <SnowflakeSvg className="h-4 w-4" />
+                    </div>
+                  </div>
+                )}
+
+                <div
+                  className={`mb-3 flex items-end justify-between pb-2 ${
+                    isXmas ? 'border-b-2 border-[#166534]' : 'border-b-2 border-neutral-900'
+                  }`}
+                >
+                  <div className="min-w-0 pr-2">
+                    <span
+                      className={`text-[10px] font-extrabold tracking-widest uppercase ${
+                        isXmas ? 'text-[#b91c1c]' : 'text-neutral-500'
+                      }`}
+                    >
                       Music Bingo
                     </span>
-                    <h4 className="font-display text-base font-bold text-neutral-900">
-                      {playlistName}
+                    <h4 className="font-display truncate text-base font-bold text-neutral-900">
+                      {cleanPrintTitle(playlistName)}
                     </h4>
                   </div>
-                  <span className="font-mono-num rounded-md border border-neutral-300 bg-neutral-100 px-2 py-0.5 text-xs font-bold text-neutral-800">
+                  <span
+                    className={`font-mono-num shrink-0 rounded-md border px-2 py-0.5 text-xs font-bold ${
+                      isXmas
+                        ? 'border-[#b91c1c]/40 bg-[#fef2f2] text-[#991b1b]'
+                        : 'border-neutral-300 bg-neutral-100 text-neutral-800'
+                    }`}
+                  >
                     #{String(card.cardNumber).padStart(3, '0')}
                   </span>
                 </div>
@@ -1031,19 +1087,23 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
                 <div className="grid grid-cols-5 gap-1">
                   {card.grid.map((row, rIdx) =>
                     row.map((cell, cIdx) => {
-                      const cellText =
+                      const rawText =
                         showClues && cell.track?.clue
                           ? cell.track.clue
                           : showSongTitles && cell.track
-                          ? cell.track.title
+                          ? cleanPrintTitle(cell.track.title)
                           : '';
-                      const hasText = Boolean(cellText);
+                      const hasText = Boolean(rawText);
                       return (
                         <div
                           key={`${rIdx}-${cIdx}`}
                           className={`cat-accent-${cIdx} flex aspect-square flex-col items-center justify-center rounded border p-1 ${
                             cell.isFree
-                              ? 'border-neutral-900 bg-amber-100 font-black text-neutral-900'
+                              ? isXmas
+                                ? 'border-2 border-[#b91c1c] bg-[#fef2f2] font-black text-[#991b1b]'
+                                : 'border-neutral-900 bg-amber-100 font-black text-neutral-900'
+                              : isXmas
+                              ? 'border-[#bbf7d0] bg-white text-neutral-900'
                               : 'border-neutral-300 bg-neutral-50 text-neutral-900'
                           }`}
                           style={{
@@ -1056,15 +1116,24 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
                           }}
                         >
                           {cell.isFree ? (
-                            <span className="text-[11px] font-black tracking-wider uppercase">
-                              FREE
-                            </span>
+                            <div className="flex flex-col items-center justify-center gap-0.5">
+                              <LaughingSantaSvg className="h-9 w-9 sm:h-10 sm:w-10" />
+                              <span
+                                className={`rounded px-1.5 py-0.2 text-[8px] font-black tracking-wider uppercase ${
+                                  isXmas ? 'bg-[#b91c1c] text-white' : 'text-neutral-900'
+                                }`}
+                              >
+                                FREE
+                              </span>
+                            </div>
                           ) : (
                             <>
                               {showNumbers && (
                                 <span
                                   className={`font-mono-num font-extrabold leading-none ${
-                                    hasText ? 'mb-0.5 text-[9px] opacity-70' : 'text-lg'
+                                    hasText
+                                      ? 'mb-0.5 text-[10px] opacity-75'
+                                      : 'text-xl'
                                   }`}
                                 >
                                   {cell.number ?? '—'}
@@ -1072,13 +1141,13 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
                               )}
                               {hasText && (
                                 <span
-                                  className={`w-full break-words text-center leading-[1.15] text-neutral-700 ${
+                                  className={`w-full break-words text-center leading-[1.14] text-neutral-900 ${
                                     showNumbers
-                                      ? 'line-clamp-3 text-[8px] font-medium'
-                                      : 'line-clamp-4 text-[10px] font-semibold'
+                                      ? 'line-clamp-3 text-[10px] font-semibold'
+                                      : 'line-clamp-4 text-[11.5px] font-bold'
                                   }`}
                                 >
-                                  {cellText}
+                                  {rawText}
                                 </span>
                               )}
                             </>
@@ -1088,8 +1157,23 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
                     })
                   )}
                 </div>
+
+                {isXmas && (
+                  <div className="mt-2.5 flex items-center justify-between border-t border-[#166534]/30 pt-1.5 text-[9px] font-bold text-[#166534]">
+                    <span className="inline-flex items-center gap-1">
+                      <SnowflakeSvg className="h-3.5 w-3.5" />
+                      Ho Ho Ho!
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <MistletoeSvg className="h-4 w-4" />
+                      <JingleBellsSvg className="h-4 w-4" />
+                      <ReindeerSvg className="h-4 w-4" />
+                    </span>
+                  </div>
+                )}
               </div>
-            ))}
+            );
+            })}
           </div>
         </div>
       )}

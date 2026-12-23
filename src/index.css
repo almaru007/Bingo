@@ -188,6 +188,11 @@ body {
     margin: 0.35in;
   }
 
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
   body {
     background: #ffffff !important;
     background-image: none !important;
