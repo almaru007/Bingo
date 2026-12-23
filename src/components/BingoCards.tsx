@@ -37,10 +37,16 @@ import {
 
 /**
  * Strip everything from " - ..." (remaster, single version, soundtrack notes, etc.)
- * while preserving hyphenated words like "Red-Nosed".
+ * and anything inside parentheses "(...)" while preserving hyphenated words like "Red-Nosed".
  */
 function cleanPrintTitle(title: string): string {
-  return title.replace(/\s[-–—].*$/, '').trim() || title;
+  const cleaned = title
+    .replace(/\s[-–—].*$/, '')
+    .replace(/\s*\([^)]*\)/g, '')
+    .replace(/\s*\([^)]*$/, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return cleaned || title;
 }
 
 interface BingoCardsProps {
@@ -892,12 +898,16 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
                       }}
                     >
                       {cell.isFree ? (
-                        <div className="flex flex-col items-center gap-0.5">
-                          <Star className="h-4 w-4 fill-current" />
-                          <span className="text-[10px] font-black tracking-wider uppercase">
-                            FREE
-                          </span>
-                        </div>
+                        theme === 'xmas' ? (
+                          <LaughingSantaSvg className="h-11 w-11 sm:h-12 sm:w-12" />
+                        ) : (
+                          <div
+                            className="flex h-10 w-10 items-center justify-center rounded-full border-2 sm:h-11 sm:w-11"
+                            style={{ borderColor: 'var(--accent)' }}
+                          >
+                            <Star className="h-5 w-5 fill-current" />
+                          </div>
+                        )
                       ) : (
                         <>
                           {showNumbers && (
@@ -1094,7 +1104,13 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
                           }}
                         >
                           {cell.isFree ? (
-                            <LaughingSantaSvg className="h-14 w-14 sm:h-16 sm:w-16 print:h-20 print:w-20" />
+                            isXmas ? (
+                              <LaughingSantaSvg className="h-14 w-14 sm:h-16 sm:w-16 print:h-20 print:w-20" />
+                            ) : (
+                              <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-neutral-900 sm:h-14 sm:w-14 print:h-16 print:w-16">
+                                <Star className="h-6 w-6 fill-current text-neutral-900 sm:h-7 sm:w-7 print:h-8 print:w-8" />
+                              </div>
+                            )
                           ) : (
                             <>
                               {showNumbers && (

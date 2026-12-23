@@ -1,8 +1,9 @@
 import type { CategoryColumn, NumberedTrack, Track } from '../types';
 
-export const MAX_SONGS = 60;
+export const MAX_SONGS = 50;
 export const NUM_CATEGORIES = 5;
-export const SONGS_PER_CATEGORY = 12;
+export const SONGS_PER_CATEGORY = 10;
+export const DEFAULT_ROWS_PER_CATEGORY = 7;
 
 export function shuffleArray<T>(items: T[]): T[] {
   const copy = [...items];
@@ -43,29 +44,37 @@ export function deduplicateTracks(tracks: Track[]): Track[] {
 }
 
 /**
- * Pick up to 60 unique tracks from a playlist (either first 60 or random 60).
+ * Pick up to maxSongs unique tracks from a playlist (either first N or random N).
  */
-export function selectUpTo60Tracks(tracks: Track[], mode: 'first' | 'random'): Track[] {
+export function selectUpTo60Tracks(
+  tracks: Track[],
+  mode: 'first' | 'random',
+  maxSongs = DEFAULT_ROWS_PER_CATEGORY * NUM_CATEGORIES
+): Track[] {
   const unique = deduplicateTracks(tracks);
-  if (unique.length <= MAX_SONGS) return unique;
+  if (unique.length <= maxSongs) return unique;
   if (mode === 'random') {
-    return shuffleArray(unique).slice(0, MAX_SONGS);
+    return shuffleArray(unique).slice(0, maxSongs);
   }
-  return unique.slice(0, MAX_SONGS);
+  return unique.slice(0, maxSongs);
 }
 
 /**
- * Auto-categorize up to 60 tracks into 5 balanced columns (up to 12 per column).
+ * Auto-categorize tracks into 5 balanced columns (up to rowsPerCategory per column).
  */
-export function autoCategorizeTracks(tracks: Track[]): CategoryColumn[] {
-  const pool = tracks.slice(0, MAX_SONGS);
+export function autoCategorizeTracks(
+  tracks: Track[],
+  rowsPerCategory = DEFAULT_ROWS_PER_CATEGORY
+): CategoryColumn[] {
+  const maxTotal = rowsPerCategory * NUM_CATEGORIES;
+  const pool = tracks.slice(0, maxTotal);
   const total = pool.length;
 
-  // Target sizes per column so total is distributed as evenly as possible (max 12 each)
+  // Target sizes per column so total is distributed as evenly as possible
   const baseSize = Math.floor(total / NUM_CATEGORIES);
   const remainder = total % NUM_CATEGORIES;
   const targets = Array.from({ length: NUM_CATEGORIES }, (_, i) =>
-    Math.min(SONGS_PER_CATEGORY, baseSize + (i < remainder ? 1 : 0))
+    Math.min(rowsPerCategory, baseSize + (i < remainder ? 1 : 0))
   );
 
   // Check if we have release years for most tracks (from official Spotify API)

@@ -23,7 +23,6 @@ import {
   X,
 } from 'lucide-react';
 import type { CategoryColumn, SavedPlaylist, Track } from '../types';
-import { SONGS_PER_CATEGORY } from '../utils/categorize';
 
 interface PlaylistSetupProps {
   playlistUrl: string;
@@ -33,6 +32,8 @@ interface PlaylistSetupProps {
   skippedUnplayable?: number;
   selectionMode: 'first' | 'random';
   setSelectionMode: (mode: 'first' | 'random') => void;
+  rowsPerCategory: 5 | 7 | 10;
+  setRowsPerCategory: (rows: 5 | 7 | 10) => void;
   columns: CategoryColumn[];
   loading: boolean;
   error: string | null;
@@ -98,6 +99,8 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
   skippedUnplayable = 0,
   selectionMode,
   setSelectionMode,
+  rowsPerCategory,
+  setRowsPerCategory,
   columns,
   loading,
   error,
@@ -457,9 +460,40 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
                 <h2 className="font-display text-xl font-bold leading-tight">{playlistName}</h2>
                 <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
                   <strong className="font-mono-num">{totalAssigned}</strong> playable songs loaded
+                  ({rowsPerCategory} per column)
                   {hasAnyClues && clueLabel ? ` • Clue mode: ${clueLabel}` : ''}
                   {skippedUnplayable > 0 ? ` • ${skippedUnplayable} unavailable skipped` : ''}
                 </p>
+              </div>
+            </div>
+
+            {/* Game Size Selector: 5, 7 (default), or 10 rows per column */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-bold uppercase" style={{ color: 'var(--text-muted)' }}>
+                Songs / Col:
+              </span>
+              <div
+                className="inline-flex rounded-xl border p-0.5 text-xs font-bold"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  borderColor: 'var(--border-color)',
+                }}
+              >
+                {([5, 7, 10] as const).map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setRowsPerCategory(r)}
+                    className="rounded-lg px-2.5 py-1 transition"
+                    style={
+                      rowsPerCategory === r
+                        ? { backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }
+                        : { color: 'var(--text-secondary)' }
+                    }
+                  >
+                    {r} ({r * 5})
+                  </button>
+                ))}
               </div>
             </div>
           </div>
@@ -602,7 +636,7 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
               {/* Deck Order Controls */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  {allTracksCount > 60 && (
+                  {allTracksCount > rowsPerCategory * 5 && (
                     <div
                       className="inline-flex rounded-xl border p-0.5 text-xs"
                       style={{
@@ -620,7 +654,7 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
                             : { color: 'var(--text-secondary)' }
                         }
                       >
-                        Random 60
+                        Random {rowsPerCategory * 5}
                       </button>
                       <button
                         type="button"
@@ -632,7 +666,7 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
                             : { color: 'var(--text-secondary)' }
                         }
                       >
-                        First 60
+                        First {rowsPerCategory * 5}
                       </button>
                     </div>
                   )}
@@ -888,7 +922,7 @@ export const PlaylistSetup: React.FC<PlaylistSetupProps> = ({
                               color: 'var(--cat-color)',
                             }}
                           >
-                            {col.tracks.length > 0 ? `${startNum}–${endNum}` : 'Empty'} ({col.tracks.length}/{SONGS_PER_CATEGORY})
+                            {col.tracks.length > 0 ? `${startNum}–${endNum}` : 'Empty'} ({col.tracks.length}/{rowsPerCategory})
                           </span>
                         </div>
                         <input

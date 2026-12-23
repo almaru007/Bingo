@@ -176,11 +176,11 @@ export const PlayerView: React.FC<PlayerViewProps> = ({ session }) => {
                   }}
                 >
                   {cell.isFree ? (
-                    <div className="flex flex-col items-center gap-0.5">
-                      <Star className="h-4 w-4 fill-current" />
-                      <span className="text-[10px] font-black tracking-wider uppercase sm:text-[11px]">
-                        FREE
-                      </span>
+                    <div
+                      className="flex h-10 w-10 items-center justify-center rounded-full border-2 sm:h-11 sm:w-11"
+                      style={{ borderColor: 'var(--accent)' }}
+                    >
+                      <Star className="h-5 w-5 fill-current" />
                     </div>
                   ) : (
                     <>

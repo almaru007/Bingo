@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import type { BingoCard, CategoryColumn, NumberedTrack } from '../types';
 import { countBingoLines, generateBingoCard, isOneAwayFromTarget } from '../utils/bingo';
+import { LaughingSantaSvg } from './FestivePrintArt';
 
 interface DuelPlayer {
   id: string;
@@ -1178,12 +1179,16 @@ export const DuelView: React.FC<DuelViewProps> = ({
                         </span>
                       </div>
                     ) : cell.isFree ? (
-                      <div className="flex flex-col items-center gap-0.5">
-                        <Star className="h-4 w-4 fill-current" />
-                        <span className="text-[10px] font-black tracking-wider uppercase">
-                          FREE
-                        </span>
-                      </div>
+                      room.theme === 'xmas' ? (
+                        <LaughingSantaSvg className="h-11 w-11 sm:h-12 sm:w-12" />
+                      ) : (
+                        <div
+                          className="flex h-10 w-10 items-center justify-center rounded-full border-2 sm:h-11 sm:w-11"
+                          style={{ borderColor: 'var(--accent)' }}
+                        >
+                          <Star className="h-5 w-5 fill-current" />
+                        </div>
+                      )
                     ) : (
                       <>
                         {room.showNumbers && (

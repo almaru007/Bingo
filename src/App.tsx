@@ -11,11 +11,11 @@ import type { CategoryColumn, PlaylistResponse, SavedPlaylist, Track } from './t
 import { parsePlayerSessionFromUrl } from './utils/shareLink';
 import {
   autoCategorizeTracks,
+  DEFAULT_ROWS_PER_CATEGORY,
   getNumberedTracks,
   parseManualTrackList,
   selectUpTo60Tracks,
   shuffleArray,
-  SONGS_PER_CATEGORY,
 } from './utils/categorize';
 
 type Tab = 'setup' | 'tracker' | 'cards';
@@ -47,6 +47,7 @@ interface StoredHostState {
   allTracks: Track[];
   skippedUnplayable: number;
   selectionMode: 'first' | 'random';
+  rowsPerCategory: 5 | 7 | 10;
   columns: CategoryColumn[];
   calledNumbers: number[];
   clueLabel?: string;
@@ -81,6 +82,9 @@ export function App() {
   const [selectionMode, setSelectionMode] = useState<'first' | 'random'>(
     savedHost.selectionMode ?? 'random'
   );
+  const [rowsPerCategory, setRowsPerCategory] = useState<5 | 7 | 10>(
+    savedHost.rowsPerCategory ?? DEFAULT_ROWS_PER_CATEGORY
+  );
   const [columns, setColumns] = useState<CategoryColumn[]>(savedHost.columns ?? []);
   const [calledNumbers, setCalledNumbers] = useState<number[]>(savedHost.calledNumbers ?? []);
   const [loading, setLoading] = useState(false);
@@ -105,6 +109,7 @@ export function App() {
         allTracks,
         skippedUnplayable,
         selectionMode,
+        rowsPerCategory,
         columns,
         calledNumbers,
         clueLabel,
@@ -120,6 +125,7 @@ export function App() {
     allTracks,
     skippedUnplayable,
     selectionMode,
+    rowsPerCategory,
     columns,
     calledNumbers,
     clueLabel,
@@ -131,16 +137,27 @@ export function App() {
     };
   }, []);
 
-  const applyTracks = (tracks: Track[], mode: 'first' | 'random') => {
-    const selected = selectUpTo60Tracks(tracks, mode);
-    setColumns(autoCategorizeTracks(selected));
+  const applyTracks = (
+    tracks: Track[],
+    mode: 'first' | 'random',
+    rows: 5 | 7 | 10 = rowsPerCategory
+  ) => {
+    const selected = selectUpTo60Tracks(tracks, mode, rows * 5);
+    setColumns(autoCategorizeTracks(selected, rows));
     setCalledNumbers([]);
   };
 
   const handleSelectionModeChange = (mode: 'first' | 'random') => {
     setSelectionMode(mode);
     if (allTracks.length > 0) {
-      applyTracks(allTracks, mode);
+      applyTracks(allTracks, mode, rowsPerCategory);
+    }
+  };
+
+  const handleRowsPerCategoryChange = (rows: 5 | 7 | 10) => {
+    setRowsPerCategory(rows);
+    if (allTracks.length > 0) {
+      applyTracks(allTracks, selectionMode, rows);
     }
   };
 
@@ -264,7 +281,7 @@ export function App() {
 
   const handleRecategorize = () => {
     const currentTracks = columns.flatMap((c) => c.tracks);
-    setColumns(autoCategorizeTracks(currentTracks));
+    setColumns(autoCategorizeTracks(currentTracks, rowsPerCategory));
     setCalledNumbers([]);
   };
 
@@ -275,7 +292,7 @@ export function App() {
     const rem = total % 5;
     let offset = 0;
     const nextCols = columns.map((col, idx) => {
-      const count = Math.min(SONGS_PER_CATEGORY, base + (idx < rem ? 1 : 0));
+      const count = Math.min(rowsPerCategory, base + (idx < rem ? 1 : 0));
       const slice = currentTracks.slice(offset, offset + count);
       offset += count;
       return { ...col, tracks: slice };
@@ -296,7 +313,7 @@ export function App() {
       const next = prev.map((c) => ({ ...c, tracks: [...c.tracks] }));
       const [moved] = next[fromCol].tracks.splice(fromIdx, 1);
       if (!moved) return prev;
-      if (next[toCol].tracks.length >= SONGS_PER_CATEGORY) {
+      if (next[toCol].tracks.length >= rowsPerCategory) {
         const swapped = next[toCol].tracks.pop();
         if (swapped) next[fromCol].tracks.push(swapped);
       }
@@ -625,6 +642,8 @@ export function App() {
             skippedUnplayable={skippedUnplayable}
             selectionMode={selectionMode}
             setSelectionMode={handleSelectionModeChange}
+            rowsPerCategory={rowsPerCategory}
+            setRowsPerCategory={handleRowsPerCategoryChange}
             columns={columns}
             loading={loading}
             error={error}
