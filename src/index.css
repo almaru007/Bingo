@@ -184,8 +184,8 @@ body {
 
 @media print {
   @page {
-    size: portrait;
-    margin: 0.35in;
+    size: A4 portrait;
+    margin: 0.45in;
   }
 
   * {
@@ -204,18 +204,22 @@ body {
   }
 
   .bingo-print-grid {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 18px !important;
+    display: block !important;
   }
 
   .bingo-print-card {
+    width: 100% !important;
+    max-width: 100% !important;
     break-inside: avoid;
     page-break-inside: avoid;
-    border: 2px solid #141414 !important;
-    background: #ffffff !important;
-    color: #141414 !important;
+    break-after: page;
+    page-break-after: always;
     box-shadow: none !important;
-    border-radius: 12px !important;
+    border-radius: 16px !important;
+  }
+
+  .bingo-print-card:last-child {
+    break-after: auto;
+    page-break-after: auto;
   }
 }

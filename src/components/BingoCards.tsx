@@ -1094,15 +1094,15 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
                           }}
                         >
                           {cell.isFree ? (
-                            <LaughingSantaSvg className="h-14 w-14 sm:h-16 sm:w-16" />
+                            <LaughingSantaSvg className="h-14 w-14 sm:h-16 sm:w-16 print:h-20 print:w-20" />
                           ) : (
                             <>
                               {showNumbers && (
                                 <span
                                   className={`font-mono-num font-extrabold leading-none ${
                                     hasText
-                                      ? 'mb-0.5 text-[10.5px]'
-                                      : 'text-xl'
+                                      ? 'mb-1 text-[10.5px] print:text-[13px]'
+                                      : 'text-xl print:text-3xl'
                                   }`}
                                   style={{ color: '#c27803' }}
                                 >
@@ -1111,10 +1111,10 @@ export const BingoCards: React.FC<BingoCardsProps> = ({
                               )}
                               {hasText && (
                                 <span
-                                  className={`w-full break-words text-center leading-[1.14] text-neutral-900 ${
+                                  className={`w-full break-normal text-center leading-[1.18] text-neutral-900 ${
                                     showNumbers
-                                      ? 'line-clamp-3 text-[10px] font-semibold'
-                                      : 'line-clamp-4 text-[11.5px] font-bold'
+                                      ? 'line-clamp-4 text-[10px] font-semibold print:line-clamp-none print:text-[13px]'
+                                      : 'line-clamp-4 text-[11.5px] font-bold print:line-clamp-none print:text-[15px]'
                                   }`}
                                 >
                                   {rawText}
